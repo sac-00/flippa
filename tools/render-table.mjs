@@ -58,7 +58,8 @@ rect(0, 0, w, h, '#05080f');
 rect(P(120), P(780), P(380), P(900), '#ff3b3b', 0.12);
 line(0, P(872), P(424), P(872), '#ff3b3b', 2, 0.8);
 
-const table = buildTable();
+const SEED = parseInt(process.argv[2] || '1', 10);
+const table = buildTable(SEED);
 const kindColor = {
   arch: '#ffb347',
   wall: '#4a6b85',
@@ -138,4 +139,4 @@ fs.writeFileSync(new URL('./table-preview.png', import.meta.url), png);
 console.log('PNG ecrit: tools/table-preview.png (' + w + 'x' + h + ')');
 console.log('Legende: ambre=arch acier=murs teal=guides jaune=gate rouge=slings/drain');
 console.log('teal=cibles ORB ambre=cibles TER flippers: glace=repos ambre=actif blanc=bille spawn');
-console.log('bumpers: ' + table.bumpers.length);
+console.log('seed: ' + SEED + ' — bumpers: ' + table.bumpers.length + ' — posts: ' + table.posts.length);

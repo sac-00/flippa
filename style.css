@@ -354,6 +354,17 @@ html, body {
   text-shadow: 2px 2px 0 #000;
 }
 
+.go-seed {
+  font-size: 9px;
+  color: var(--steel-light);
+  text-shadow: 1px 1px 0 #000;
+}
+
+.seed-hint {
+  font-size: 7px;
+  color: var(--steel);
+}
+
 #new-high {
   font-size: clamp(11px, 3vw, 15px);
   color: var(--amber);

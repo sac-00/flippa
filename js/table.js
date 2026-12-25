@@ -18,6 +18,17 @@ export const COLORS = {
   panel: '#0a1420',
 };
 
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 function polyline(points, props) {
   const segs = [];
   for (let i = 0; i < points.length - 1; i++) {
@@ -36,7 +47,8 @@ function makeFlipper(side, px, py, rest, active) {
   return { side, px, py, len: 66, r: 9, rest, active, angle: rest, omega: 0 };
 }
 
-export function buildTable() {
+export function buildTable(seed = 1) {
+  const rnd = mulberry32(seed);
   const segments = [];
   const circles = [];
   const add = (s) => {
@@ -72,37 +84,103 @@ export function buildTable() {
   add({ ax: 150, ay: 636, bx: 168, by: 706, kind: 'guide', e: 0.3 });
   add({ ax: 298, ay: 636, bx: 280, by: 706, kind: 'guide', e: 0.3 });
 
-  const bumperDefs = [
-    { x: 224, y: 262, r: 25, color: COLORS.amber },
-    { x: 158, y: 344, r: 25, color: COLORS.teal },
-    { x: 290, y: 344, r: 25, color: COLORS.orange },
-    { x: 112, y: 236, r: 21, color: COLORS.ice },
-    { x: 336, y: 236, r: 21, color: COLORS.red },
-    { x: 224, y: 446, r: 23, color: COLORS.teal },
-  ];
-  const bumpers = bumperDefs.map((b, i) => {
-    const c = { ...b, kind: 'bumper', kick: 400, cooldown: 0.09, e: 0.5, flash: 0, phase: i * 2.1 };
-    circles.push(c);
-    return c;
+  const spinnerCx = 170 + Math.floor(rnd() * 3) * 60;
+  const spinner = add({
+    ax: spinnerCx - 32, ay: 164, bx: spinnerCx + 32, by: 164, kind: 'spinner', r: 3, e: 0.3,
+    cooldown: 0.25, angle: 0, flash: 0,
   });
 
-  const postDefs = [
-    { x: 104, y: 332, r: 7 },
-    { x: 344, y: 332, r: 7 },
-  ];
-  const posts = postDefs.map((p) => {
-    const c = { ...p, kind: 'post', e: 0.5 };
-    circles.push(c);
-    return c;
-  });
+  const palette = [COLORS.amber, COLORS.teal, COLORS.orange, COLORS.ice, COLORS.red];
+  const cells = [];
+  for (let gy = 0; gy < 3; gy++) {
+    for (let gx = 0; gx < 3; gx++) cells.push([gx, gy]);
+  }
+  for (let i = cells.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    const tmp = cells[i];
+    cells[i] = cells[j];
+    cells[j] = tmp;
+  }
+  const want = 5 + Math.floor(rnd() * 3);
+  const bumpers = [];
+  for (let round = 0; round < 2 && bumpers.length < want; round++) {
+    const minGap = round === 0 ? 30 : 22;
+    for (const [gx, gy] of cells) {
+      if (bumpers.length >= want) break;
+      const r = 20 + rnd() * 6;
+      const cx = 150 + 50 * (gx + 0.5) + (rnd() - 0.5) * 20;
+      const cy = 240 + 68.5 * (gy + 0.5) + (rnd() - 0.5) * 20;
+      if (bumpers.some((b) => Math.hypot(b.x - cx, b.y - cy) < b.r + r + minGap)) continue;
+      if (Math.hypot(cx - spinnerCx, cy - 164) < r + 42) continue;
+      const c = {
+        x: cx, y: cy, r,
+        color: palette[Math.floor(rnd() * palette.length)],
+        kind: 'bumper', kick: 400, cooldown: 0.09, e: 0.5, flash: 0, phase: bumpers.length * 2.1,
+      };
+      bumpers.push(c);
+      circles.push(c);
+    }
+  }
 
+  let extra = 0;
+  while (bumpers.length < want && extra < 800) {
+    extra++;
+    const r = 20 + rnd() * 6;
+    const cx = 140 + r + rnd() * Math.max(1, 310 - r - (140 + r));
+    const cy = 240 + r + rnd() * Math.max(1, 445 - r - (240 + r));
+    if (bumpers.some((b) => Math.hypot(b.x - cx, b.y - cy) < b.r + r + 20)) continue;
+    if (Math.hypot(cx - spinnerCx, cy - 164) < r + 42) continue;
+    const c = {
+      x: cx, y: cy, r,
+      color: palette[Math.floor(rnd() * palette.length)],
+      kind: 'bumper', kick: 400, cooldown: 0.09, e: 0.5, flash: 0, phase: bumpers.length * 2.1,
+    };
+    bumpers.push(c);
+    circles.push(c);
+  }
+  if (bumpers.length < 5) {
+    for (let i = circles.length - 1; i >= 0; i--) {
+      if (circles[i].kind === 'bumper') circles.splice(i, 1);
+    }
+    bumpers.length = 0;
+    const fallback = [
+      [224, 262, 25], [160, 344, 25], [288, 344, 25], [146, 240, 21], [302, 240, 21],
+    ];
+    for (const [x, y, r] of fallback) {
+      const c = {
+        x, y, r,
+        color: palette[Math.floor(rnd() * palette.length)],
+        kind: 'bumper', kick: 400, cooldown: 0.09, e: 0.5, flash: 0, phase: bumpers.length * 2.1,
+      };
+      bumpers.push(c);
+      circles.push(c);
+    }
+  }
+
+  const posts = [];
+  const wantPosts = 2 + Math.floor(rnd() * 2);
+  let attempts = 0;
+  while (posts.length < wantPosts && attempts < 200) {
+    attempts++;
+    const r = 6 + rnd() * 2;
+    const x = 105 + rnd() * 240;
+    const y = 260 + rnd() * 250;
+    if (bumpers.some((b) => Math.hypot(b.x - x, b.y - y) < b.r + r + 24)) continue;
+    if (posts.some((p) => Math.hypot(p.x - x, p.y - y) < 44)) continue;
+    if (Math.hypot(x - spinnerCx, y - 164) < r + 30) continue;
+    const c = { x, y, r, kind: 'post', e: 0.5 };
+    posts.push(c);
+    circles.push(c);
+  }
+
+  const targetY = 400 + Math.floor(rnd() * 3) * 16;
   const targetDefs = [
-    { bank: 'orb', letter: 'O', x: 62, y: 416, color: COLORS.teal },
-    { bank: 'orb', letter: 'R', x: 62, y: 462, color: COLORS.amber },
-    { bank: 'orb', letter: 'B', x: 62, y: 508, color: COLORS.ice },
-    { bank: 'ter', letter: 'T', x: 386, y: 416, color: COLORS.orange },
-    { bank: 'ter', letter: 'E', x: 386, y: 462, color: COLORS.teal },
-    { bank: 'ter', letter: 'R', x: 386, y: 508, color: COLORS.amber },
+    { bank: 'orb', letter: 'O', x: 62, y: targetY, color: COLORS.teal },
+    { bank: 'orb', letter: 'R', x: 62, y: targetY + 46, color: COLORS.amber },
+    { bank: 'orb', letter: 'B', x: 62, y: targetY + 92, color: COLORS.ice },
+    { bank: 'ter', letter: 'T', x: 386, y: targetY, color: COLORS.orange },
+    { bank: 'ter', letter: 'E', x: 386, y: targetY + 46, color: COLORS.teal },
+    { bank: 'ter', letter: 'R', x: 386, y: targetY + 92, color: COLORS.amber },
   ];
   const targets = { orb: [], ter: [] };
   for (const t of targetDefs) {
@@ -113,17 +191,13 @@ export function buildTable() {
     targets[t.bank].push(seg);
   }
 
-  const spinner = add({
-    ax: 150, ay: 164, bx: 214, by: 164, kind: 'spinner', r: 3, e: 0.3,
-    cooldown: 0.25, angle: 0, flash: 0,
-  });
-
   const flippers = [
     makeFlipper('left', 148, 720, 0.42, -0.5),
     makeFlipper('right', 300, 720, Math.PI - 0.42, Math.PI + 0.5),
   ];
 
   return {
+    seed,
     segments,
     circles,
     bumpers,

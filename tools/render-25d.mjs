@@ -39,7 +39,8 @@ function chamferPts(x, y, w, h, c) {
   ];
 }
 
-const table = buildTable();
+const SEED = parseInt(process.argv[2] || '1', 10);
+const table = buildTable(SEED);
 
 R.rect(0, 0, R.w, R.h, '#05080f');
 
@@ -197,7 +198,7 @@ R.fillPoly(projPoly(ballPts, 9), '#cfe8ff');
 R.polyline(projPoly(ballPts, 9).concat([proj(ballPts[0][0], ballPts[0][1], 9)]), '#05080f', 2);
 
 R.savePng(new URL('./table-25d-preview.png', import.meta.url).pathname);
-console.log('PNG 2.5D ecrit: tools/table-25d-preview.png');
+console.log('PNG 2.5D ecrit: tools/table-25d-preview.png (seed ' + SEED + ', ' + table.bumpers.length + ' bumpers)');
 console.log('Projection: PERSP=' + PERSP + ' YSCALE=' + YSCALE + ' ZSCALE=' + ZSCALE);
 console.log('Haut plateau (y=0): largeur ' + (W * projS(0)).toFixed(0) + ' / Bas (y=H): largeur ' + W);
 console.log('Coin haut gauche projete: ' + proj(24, 140, 0).map((v) => v.toFixed(0)).join(','));

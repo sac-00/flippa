@@ -59,7 +59,7 @@ function simulate(table, ball, seconds, opts = {}) {
 
 {
   const table = buildTable();
-  check('plateau: 6 bumpers', table.bumpers.length === 6, 'count=' + table.bumpers.length);
+  check('plateau: 5+ bumpers', table.bumpers.length >= 5, 'count=' + table.bumpers.length);
   const ball = createBall(224, 200);
   const r = simulate(table, ball, 90, { stopOnDrain: true });
   check('drop: pas de NaN', !r.nan);
@@ -194,6 +194,67 @@ for (const side of ['left', 'right']) {
   check('soak 180s: drains observes', drained > 0, 'drains=' + drained);
   check('soak 180s: bumpers touches', bumpers > 0, 'bumpers=' + bumpers);
   console.log(`  soak: drains=${drained} bumpers=${bumpers} slings=${slings} targets=${targets}`);
+}
+
+{
+  const a = buildTable(1);
+  const b = buildTable(2);
+  const a2 = buildTable(1);
+  const sig = (t) => JSON.stringify(t.bumpers.map((x) => [Math.round(x.x), Math.round(x.y), x.r]));
+  check('seed: layouts differents', sig(a) !== sig(b));
+  check('seed: reproductible', sig(a) === sig(a2));
+}
+
+{
+  let ok = true;
+  let detail = '';
+  for (let seed = 1; seed <= 40 && ok; seed++) {
+    const t = buildTable(seed);
+    if (t.bumpers.length < 5) {
+      ok = false;
+      detail = 'seed ' + seed + ' bumpers=' + t.bumpers.length;
+      break;
+    }
+    for (let i = 0; i < t.bumpers.length && ok; i++) {
+      const A = t.bumpers[i];
+      if (A.x - A.r < 120 || A.x + A.r > 330 || A.y - A.r < 210 || A.y + A.r > 475) {
+        ok = false;
+        detail = 'seed ' + seed + ' bounds bumper ' + i;
+        break;
+      }
+      if (Math.hypot(A.x - t.spinner.ax - 32, A.y - 164) < A.r + 30) {
+        ok = false;
+        detail = 'seed ' + seed + ' spinner clearance';
+        break;
+      }
+      for (let j = i + 1; j < t.bumpers.length; j++) {
+        const B = t.bumpers[j];
+        if (Math.hypot(A.x - B.x, A.y - B.y) < A.r + B.r + 20) {
+          ok = false;
+          detail = 'seed ' + seed + ' gap ' + i + '-' + j;
+          break;
+        }
+      }
+    }
+    if (!ok) break;
+    for (const p of t.posts) {
+      for (const b of t.bumpers) {
+        if (Math.hypot(p.x - b.x, p.y - b.y) < p.r + b.r + 18) {
+          ok = false;
+          detail = 'seed ' + seed + ' post overlap';
+          break;
+        }
+      }
+    }
+    if (!ok) break;
+    const ball = createBall(224, 200);
+    const r = simulate(t, ball, 20, { stopOnDrain: true });
+    if (r.nan || r.minX < -40 || r.maxX > 540 || r.minY < -160 || r.maxY > 1010) {
+      ok = false;
+      detail = 'seed ' + seed + ' sim instable';
+    }
+  }
+  check('seed: 40 layouts valides + sims stables', ok, detail);
 }
 
 if (failures > 0) {
