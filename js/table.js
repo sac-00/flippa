@@ -70,7 +70,7 @@ export function buildTable(seed = 1) {
   add({ ax: 424, ay: 760, bx: 340, by: 830, kind: 'wall' });
   add({
     ax: 424, ay: 200, bx: 476, by: 140, kind: 'gate', e: 0.3,
-    when: (b) => b.vy > 0 && b.x < 445,
+    when: (b) => b.vy > 0,
   });
 
   const slingL = { points: [[84, 572], [150, 636], [88, 652]], flash: 0 };

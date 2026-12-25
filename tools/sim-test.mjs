@@ -1,5 +1,5 @@
 import { buildTable } from '../js/table.js';
-import { createBall, stepBall, updateFlipper, PHYS_DT } from '../js/physics.js';
+import { createBall, stepBall, updateFlipper, launchVelocity, PHYS_DT } from '../js/physics.js';
 
 let failures = 0;
 function check(name, cond, detail = '') {
@@ -471,6 +471,94 @@ function runGameFrame(table, balls, frameDt, pressed, now) {
   ball.vy = 150;
   const r = simulate(t, ball, 0.6, { now: 20 });
   check('saucer: bille qui tombe dessus declare', (r.counts.saucer || 0) >= 1, JSON.stringify(r.counts));
+}
+
+{
+  const t = buildTable(1);
+  let ok = true;
+  let detail = '';
+  for (const x0 of [430, 445, 460, 470]) {
+    const gateY = 200 - ((x0 - 424) / 52) * 60;
+    const ball = createBall(x0, gateY - 30);
+    ball.vy = 100;
+    ball.vx = 0;
+    let now = 0;
+    const events = [];
+    let enteredLane = false;
+    let reachedPlayfield = false;
+    for (let i = 0; i < Math.round(6 / PHYS_DT); i++) {
+      now += PHYS_DT;
+      const world = makeWorld(t, now);
+      stepBall(ball, PHYS_DT, world, events);
+      events.length = 0;
+      if (ball.x > 424 && ball.y > 300) { enteredLane = true; break; }
+      if (ball.x < 424 && ball.y > 210) { reachedPlayfield = true; break; }
+    }
+    if (enteredLane || !reachedPlayfield) {
+      ok = false;
+      detail = 'x0=' + x0 + ' enteredLane=' + enteredLane + ' reachedPlayfield=' + reachedPlayfield + ' final=' + ball.x.toFixed(0) + ',' + ball.y.toFixed(0);
+      break;
+    }
+  }
+  check('gate: bloque les descentes sur toute la largeur de la lane', ok, detail);
+}
+
+{
+  const t = buildTable(1);
+  let ok = true;
+  let detail = '';
+  for (let level = 1; level <= 10 && ok; level++) {
+    const g = 900 * (1 + 0.05 * (level - 1));
+    for (const charge of [1.0, 0.5]) {
+      const ball = createBall(450, 851);
+      ball.vy = launchVelocity(charge, g);
+      ball.vx = 0;
+      let now = 0;
+      const events = [];
+      let minY = 9999;
+      for (let i = 0; i < Math.round(3 / PHYS_DT); i++) {
+        now += PHYS_DT;
+        const world = makeWorld(t, now, level);
+        stepBall(ball, PHYS_DT, world, events);
+        events.length = 0;
+        minY = Math.min(minY, ball.y);
+      }
+      if (minY > 170) {
+        ok = false;
+        detail = 'niveau ' + level + ' charge ' + charge + ' minY=' + minY.toFixed(0);
+        break;
+      }
+    }
+  }
+  check('launch: degage la lane a tous les niveaux (charge 0.5 et 1.0)', ok, detail);
+}
+
+{
+  const t = buildTable(1);
+  let ok = true;
+  let detail = '';
+  for (let level = 1; level <= 10 && ok; level++) {
+    const g = 900 * (1 + 0.05 * (level - 1));
+    const ball = createBall(450, 851);
+    ball.vy = launchVelocity(0.2, g);
+    ball.vx = 0;
+    let now = 0;
+    const events = [];
+    let fellBack = false;
+    for (let i = 0; i < Math.round(5 / PHYS_DT); i++) {
+      now += PHYS_DT;
+      const world = makeWorld(t, now, level);
+      stepBall(ball, PHYS_DT, world, events);
+      events.length = 0;
+      if (ball.y > 795 && ball.x > 428 && Math.hypot(ball.vx, ball.vy) < 90) { fellBack = true; break; }
+    }
+    if (!fellBack) {
+      ok = false;
+      detail = 'niveau ' + level + ' final=' + ball.x.toFixed(0) + ',' + ball.y.toFixed(0);
+      break;
+    }
+  }
+  check('launch faible: retombe dans la lane a tous les niveaux', ok, detail);
 }
 
 if (failures > 0) {

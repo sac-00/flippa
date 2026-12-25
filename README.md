@@ -32,6 +32,7 @@ Ou en local : servir le dossier racine en statique (par exemple `python3 -m http
 - **2 spinners traversants** (haut du plateau + entrée de lane droite) : la bille les traverse en les ralentissant légèrement, ils tournent et rapportent des points.
 - **3 à 6 bumpers** selon la seed, disposés en patterns de vrai flipper (triangle, losange, rangées…), slingshots : points et effets à chaque impact.
 - Bille sauvegardée pendant 8 secondes après chaque lancement.
+- La lane de lancement est protégée par un **gate anti-retour** sur toute sa largeur : une bille en jeu ne peut plus y retomber. La puissance de lancement **s'adapte à la gravité du niveau** (un lancement à mi-charge dégage toujours la lane, même au niveau 10). En multibill, une bille qui retombe sur la tirette est relancée automatiquement à pleine puissance ; après 3 tentatives elle est replacée dans le jeu.
 - Record sauvegardé localement (localStorage).
 
 ## Contrôles

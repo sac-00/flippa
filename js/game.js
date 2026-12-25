@@ -1,5 +1,5 @@
 import { W, COLORS, buildTable } from './table.js';
-import { createBall, stepBall, updateFlipper, PHYS_DT } from './physics.js';
+import { createBall, stepBall, updateFlipper, launchVelocity, PHYS_DT } from './physics.js';
 import { AudioEngine } from './audio.js';
 import { createView3d } from './render3d.js';
 
@@ -365,8 +365,16 @@ function checkDrain() {
   }
 }
 
+function gravityScale() {
+  return 1 + 0.05 * (G.level - 1);
+}
+
 function recatch(b) {
   if (G.state !== 'play') return;
+  if (b.x < 424) {
+    b.laneLaunches = 0;
+    return;
+  }
   if (b.x > 428 && b.y > 795 && Math.hypot(b.vx, b.vy) < 90) {
     if (ballsInPlay.length === 1) {
       b.x = table.spawn.x;
@@ -374,14 +382,28 @@ function recatch(b) {
       b.vx = 0;
       b.vy = 0;
       b.trail.length = 0;
+      b.laneLaunches = 0;
       G.state = 'ready';
       G.plungerCharge = 0;
       plungerDragCharge = 0;
     } else {
-      b.vy = -(820 + 620 * 0.75);
-      b.vx = (Math.random() - 0.5) * 24;
-      spawnParticles(b.x, b.y + 12, 8, COLORS.ice, 140);
-      audio.launch(0.75);
+      b.laneLaunches = (b.laneLaunches || 0) + 1;
+      if (b.laneLaunches >= 3) {
+        b.laneLaunches = 0;
+        b.x = 224;
+        b.y = 180;
+        b.vx = (Math.random() - 0.5) * 260;
+        b.vy = 60 + Math.random() * 140;
+        b.trail.length = 0;
+        banner('BILLE RELANCÉE', COLORS.ice);
+        spawnParticles(b.x, b.y, 12, COLORS.ice, 180);
+        audio.launch(0.8);
+      } else {
+        b.vy = launchVelocity(1, 900 * gravityScale());
+        b.vx = (Math.random() - 0.5) * 24;
+        spawnParticles(b.x, b.y + 12, 8, COLORS.ice, 140);
+        audio.launch(0.75);
+      }
     }
   }
 }
@@ -389,8 +411,7 @@ function recatch(b) {
 function antiStuck(b, dt) {
   if (G.state !== 'play') return;
   const sp = Math.hypot(b.vx, b.vy);
-  const inLane = b.x > 424;
-  if (!inLane && sp < 25) {
+  if (sp < 25) {
     b.stuckTime += dt;
     if (b.stuckTime > 5) {
       b.stuckTime = 0;
@@ -420,7 +441,7 @@ function doLaunch() {
   plungerDragCharge = 0;
   const b = ballsInPlay[0];
   if (!b || G.state !== 'ready' || charge < 0.04) return;
-  b.vy = -(820 + 620 * charge);
+  b.vy = launchVelocity(charge, 900 * gravityScale());
   b.vx = (Math.random() - 0.5) * 24;
   G.state = 'play';
   G.ballSaveUntil = G.time + 8;
@@ -674,7 +695,7 @@ function update(dt) {
 
   if (ballsInPlay.length > 0) {
     const world = {
-      gravity: 900 * (1 + 0.05 * (G.level - 1)),
+      gravity: 900 * gravityScale(),
       speedCap: 1500 + 60 * (G.level - 1),
       kickScale: 1 + 0.06 * (G.level - 1),
       segments: table.segments,
