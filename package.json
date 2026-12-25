@@ -1,0 +1,11 @@
+{
+  "name": "flippa",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "FLIPPA // Neo-Tokyo - jeu de flipper neon jouable sur navigateur (PC + mobile)",
+  "scripts": {
+    "test": "node tools/sim-test.mjs",
+    "render": "node tools/render-table.mjs"
+  }
+}

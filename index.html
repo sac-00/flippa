@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0a0618">
+<title>FLIPPA // Neo-Tokyo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="game"></canvas>
+
+  <div id="hud">
+    <div class="hud-block"><span class="hud-label">SCORE</span><span id="hud-score" class="hud-value">0</span></div>
+    <div class="hud-block"><span class="hud-label">RECORD</span><span id="hud-high" class="hud-value">0</span></div>
+    <div class="hud-block"><span class="hud-label">BILLES</span><span id="hud-balls" class="hud-value">5</span></div>
+    <div class="hud-block"><span class="hud-label">NIVEAU</span><span id="hud-level" class="hud-value">1</span></div>
+  </div>
+  <div id="hud-save" class="hidden">BILLE SAUVEGARDÉE</div>
+  <div id="bonus-bar"><div id="bonus-fill"></div><span id="bonus-label">PROCHAIN : BILLES x2</span></div>
+
+  <button id="btn-mute" class="icon-btn" aria-label="Couper le son">♪</button>
+  <button id="btn-pause" class="icon-btn" aria-label="Pause">❚❚</button>
+
+  <div id="controls">
+    <button id="btn-left" class="flip-btn" aria-label="Patin gauche">◀</button>
+    <button id="btn-right" class="flip-btn" aria-label="Patin droit">▶</button>
+  </div>
+
+  <div id="plunger">
+    <div id="plunger-track"><div id="plunger-fill"></div></div>
+    <span id="plunger-label">TIRE</span>
+  </div>
+
+  <div id="overlay-title" class="overlay">
+    <div class="logo" data-text="FLIPPA">FLIPPA</div>
+    <div class="logo-sub">NEO-TOKYO // 電脳翻</div>
+    <div class="hi">RECORD : <span id="title-high">0</span></div>
+    <div class="play-hint">▶ TOUCHE POUR JOUER ◀</div>
+    <div class="help">
+      <p><b>PATINS</b> : boutons ◀ ▶ / touches ← → ou Z M</p>
+      <p><b>TIRETTE</b> : glisser vers le bas puis relacher / ESPACE</p>
+      <p><b>CIBLES</b> N-E-O et ネ-オ-ン : JACKPOT</p>
+      <p><b>20 000 PTS</b> : BILLES x2, puis à chaque palier</p>
+      <p>5 billes. Le jeu accélère à chaque niveau. Survis.</p>
+    </div>
+  </div>
+
+  <div id="overlay-gameover" class="overlay hidden">
+    <div class="go-title">GAME OVER</div>
+    <div class="go-score">SCORE : <span id="final-score">0</span></div>
+    <div class="go-score">RECORD : <span id="final-high">0</span></div>
+    <div id="new-high" class="hidden">★ NOUVEAU RECORD ★</div>
+    <div class="play-hint">▶ TOUCHE POUR REJOUER ◀</div>
+  </div>
+
+  <div id="overlay-pause" class="overlay hidden">
+    <div class="go-title">PAUSE</div>
+    <div class="play-hint">TOUCHE POUR REPRENDRE</div>
+  </div>
+</div>
+<script type="module" src="js/game.js"></script>
+</body>
+</html>

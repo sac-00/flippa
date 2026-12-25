@@ -1,0 +1,203 @@
+import { buildTable } from '../js/table.js';
+import { createBall, stepBall, updateFlipper, PHYS_DT } from '../js/physics.js';
+
+let failures = 0;
+function check(name, cond, detail = '') {
+  if (cond) {
+    console.log('PASS ' + name);
+  } else {
+    failures++;
+    console.log('FAIL ' + name + (detail ? ' :: ' + detail : ''));
+  }
+}
+
+function makeWorld(table, now, level = 1) {
+  return {
+    gravity: 900 * (1 + 0.05 * (level - 1)),
+    speedCap: 1500 + 60 * (level - 1),
+    kickScale: 1 + 0.06 * (level - 1),
+    segments: table.segments,
+    circles: table.circles,
+    flippers: table.flippers,
+    now,
+  };
+}
+
+function simulate(table, ball, seconds, opts = {}) {
+  const dt = PHYS_DT;
+  const steps = Math.round(seconds / dt);
+  const events = [];
+  let now = opts.now || 0;
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  let minVy = 0;
+  let drained = false;
+  let drainTime = -1;
+  const counts = {};
+  for (let i = 0; i < steps; i++) {
+    now += dt;
+    if (opts.onStep) opts.onStep(i * dt, now);
+    const world = makeWorld(table, now, opts.level || 1);
+    stepBall(ball, dt, world, events);
+    for (const ev of events) counts[ev.type] = (counts[ev.type] || 0) + 1;
+    events.length = 0;
+    if (!Number.isFinite(ball.x) || !Number.isFinite(ball.y) || !Number.isFinite(ball.vx) || !Number.isFinite(ball.vy)) {
+      return { nan: true, counts };
+    }
+    minX = Math.min(minX, ball.x);
+    maxX = Math.max(maxX, ball.x);
+    minY = Math.min(minY, ball.y);
+    maxY = Math.max(maxY, ball.y);
+    minVy = Math.min(minVy, ball.vy);
+    if (!drained && ball.y > table.drainY && ball.x < 424) {
+      drained = true;
+      drainTime = i * dt;
+      if (opts.stopOnDrain) break;
+    }
+  }
+  return { nan: false, minX, maxX, minY, maxY, minVy, drained, drainTime, counts, ball };
+}
+
+{
+  const table = buildTable();
+  const ball = createBall(224, 200);
+  const r = simulate(table, ball, 90, { stopOnDrain: true });
+  check('drop: pas de NaN', !r.nan);
+  check('drop: reste dans les bornes', r.minX > -40 && r.maxX < 540 && r.minY > -160 && r.maxY < 1010,
+    `x[${r.minX?.toFixed(1)},${r.maxX?.toFixed(1)}] y[${r.minY?.toFixed(1)},${r.maxY?.toFixed(1)}]`);
+  check('drop: finit par drainer', r.drained, 'drainTime=' + r.drainTime);
+  const totalHits = Object.values(r.counts).reduce((a, b) => a + b, 0);
+  check('drop: rencontre des elements', totalHits > 3, JSON.stringify(r.counts));
+  console.log('  drop drainTime=' + r.drainTime?.toFixed(2) + 's counts=' + JSON.stringify(r.counts));
+}
+
+for (const side of ['left', 'right']) {
+  const table = buildTable();
+  const f = table.flippers[side === 'left' ? 0 : 1];
+  const ball = createBall(side === 'left' ? 185 : 263, 690);
+  let pressed = false;
+  const r = simulate(table, ball, 4, {
+    onStep: (t) => {
+      pressed = t > 1.5 && t < 2.0;
+      updateFlipper(f, PHYS_DT, pressed);
+    },
+  });
+  check('flipper ' + side + ': pas de NaN', !r.nan);
+  check('flipper ' + side + ': propulse la bille vers le haut', r.minVy < -450, 'minVy=' + r.minVy.toFixed(1));
+  console.log('  flipper ' + side + ' minVy=' + r.minVy.toFixed(1));
+}
+
+{
+  const table = buildTable();
+  const ball = createBall(table.spawn.x, table.spawn.y);
+  ball.vy = -(820 + 620 * 1.0);
+  const r = simulate(table, ball, 5);
+  check('plunge fort: pas de NaN', !r.nan);
+  check('plunge fort: atteint le haut', r.minY < 200, 'minY=' + r.minY.toFixed(1));
+  check('plunge fort: entre dans le plateau', r.minX < 424, 'minX=' + r.minX.toFixed(1));
+  console.log('  plunge fort minY=' + r.minY.toFixed(1) + ' minX=' + r.minX.toFixed(1));
+}
+
+{
+  const table = buildTable();
+  const ball = createBall(table.spawn.x, table.spawn.y);
+  ball.vy = -(820 + 620 * 0.2);
+  const r = simulate(table, ball, 6);
+  check('plunge faible: pas de NaN', !r.nan);
+  check('plunge faible: retombe dans la lane', r.ball.x > 424 && r.ball.y > 780,
+    `x=${r.ball.x.toFixed(1)} y=${r.ball.y.toFixed(1)}`);
+  check('plunge faible: bille quasi arretee', Math.hypot(r.ball.vx, r.ball.vy) < 90,
+    'v=' + Math.hypot(r.ball.vx, r.ball.vy).toFixed(1));
+  console.log('  plunge faible final x=' + r.ball.x.toFixed(1) + ' y=' + r.ball.y.toFixed(1));
+}
+
+{
+  const table = buildTable();
+  const ball = createBall(390, 170);
+  ball.vx = 260;
+  ball.vy = 120;
+  let enteredLane = false;
+  const r = simulate(table, ball, 3, {
+    onStep: () => {
+      if (ball.x > 440 && ball.y > 300) enteredLane = true;
+    },
+  });
+  check('gate: pas de NaN', !r.nan);
+  check('gate: empeche l entree dans la lane', !enteredLane);
+}
+
+{
+  const table = buildTable();
+  const ball = createBall(table.spawn.x, table.spawn.y);
+  const r = simulate(table, ball, 5);
+  const speed = Math.hypot(r.ball.vx, r.ball.vy);
+  check('repos: stable sur la tirette', speed < 60 && r.ball.y > 820 && r.ball.y < 862,
+    `y=${r.ball.y.toFixed(1)} v=${speed.toFixed(1)}`);
+}
+
+{
+  const table = buildTable();
+  const ball = createBall(table.spawn.x, table.spawn.y);
+  let drained = 0;
+  let bumpers = 0;
+  let slings = 0;
+  let targets = 0;
+  let now = 0;
+  let pressLeft = false;
+  let pressRight = false;
+  let nextSwitch = 0;
+  let launchAt = 0;
+  const dt = PHYS_DT;
+  const steps = Math.round(180 / dt);
+  let outOfBounds = null;
+  ball.vy = -1440;
+  for (let i = 0; i < steps; i++) {
+    const t = i * dt;
+    now += dt;
+    if (t >= nextSwitch) {
+      pressLeft = Math.random() < 0.4;
+      pressRight = Math.random() < 0.4;
+      nextSwitch = t + 0.4 + Math.random() * 1.2;
+    }
+    updateFlipper(table.flippers[0], dt, pressLeft);
+    updateFlipper(table.flippers[1], dt, pressRight);
+    const world = makeWorld(table, now, 1 + Math.floor(t / 60));
+    const events = [];
+    stepBall(ball, dt, world, events);
+    for (const ev of events) {
+      if (ev.type === 'bumper') bumpers++;
+      if (ev.type === 'sling') slings++;
+      if (ev.type === 'target') targets++;
+    }
+    if (!Number.isFinite(ball.x) || !Number.isFinite(ball.y)) {
+      outOfBounds = 'NaN at t=' + t.toFixed(2);
+      break;
+    }
+    if (ball.x < -40 || ball.x > 540 || ball.y < -160 || ball.y > 1010) {
+      outOfBounds = `t=${t.toFixed(2)} x=${ball.x.toFixed(1)} y=${ball.y.toFixed(1)}`;
+      break;
+    }
+    if (ball.y > table.drainY && ball.x < 424) {
+      drained++;
+      ball.x = table.spawn.x;
+      ball.y = table.spawn.y;
+      ball.vx = 0;
+      ball.vy = 0;
+      launchAt = t + 0.5;
+    }
+    if (launchAt && t >= launchAt && ball.x > 424 && Math.hypot(ball.vx, ball.vy) < 60) {
+      ball.vy = -(820 + 620 * (0.5 + Math.random() * 0.5));
+      launchAt = 0;
+    }
+  }
+  check('soak 180s: pas de sortie de bornes', !outOfBounds, outOfBounds || '');
+  check('soak 180s: drains observes', drained > 0, 'drains=' + drained);
+  check('soak 180s: bumpers touches', bumpers > 0, 'bumpers=' + bumpers);
+  console.log(`  soak: drains=${drained} bumpers=${bumpers} slings=${slings} targets=${targets}`);
+}
+
+if (failures > 0) {
+  console.log('\n' + failures + ' echec(s)');
+  process.exit(1);
+} else {
+  console.log('\nTous les tests passent');
+}
