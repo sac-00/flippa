@@ -7,10 +7,10 @@ Fond spatial : **planètes en rotation très lente** (géante gazeuse à anneaux
 
 ## Seeds / layouts procéduraux
 
-La répartition des éléments (bumpers, posts, spinner, hauteur des cibles) est **générée par seed** à chaque partie :
+La répartition des éléments (bumpers, posts, spinner, hauteur des cibles) est **générée par seed** à chaque partie. Les bumpers suivent **6 archétypes de vrais flippers** (choisis par seed, avec léger jitter validé par les contraintes) : **triangle classique** (3), **triangle + ailes** (5), **losange** (4), **rangée 3 + 2** (5), **double triangle** (6), **arc** (5) — symétriques autour de l'axe central comme sur une vraie table :
 - Nouvelle seed aléatoire à chaque partie, affichée sur le tablier et les écrans titre/game over
 - Pour rejouer un layout précis : ajouter `?seed=12345` dans l'URL (force la seed pour toutes les parties)
-- Contraintes garanties par le générateur : 5 à 7 bumpers, gaps ≥ 20 px entre éléments (bille = 18 px), dégagement du spinner, des cibles, des slings et de la lane — validé sur 200 seeds par les tests
+- Contraintes garanties par le générateur : gaps ≥ 20 px entre éléments (bille = 18 px), dégagement du spinner, des cibles, des slings et de la lane — validé sur 200 seeds par les tests
 - Murs, flippers, slingshots et tirette restent structurels (identiques sur tous les layouts)
 
 ## Jouer
@@ -22,11 +22,12 @@ Ou en local : servir le dossier racine en statique (par exemple `python3 -m http
 ## Règles
 
 - 1 plateau, 5 billes en réserve. Faire le meilleur score possible.
+- Géométrie des patins calibrée comme un vrai flipper : drain central entre les pointes (~1,6× le diamètre de bille), guides d'inlane raccourcis pour éviter tout pincement.
 - Le jeu devient plus difficile au fil du score et du temps (gravité, bumpers, vitesse) : 10 niveaux.
 - Tous les 20 000 points (puis à chaque palier croissant) : **MULTIBILL** — les billes **en jeu** doublent (1 → 2 → 4, max x6). La réserve n'est jamais multipliée. À max, bonus de 5000 x niveau.
 - Pendant un multibill, une bille drainée n'épuise pas la réserve : seule la dernière bille compte. Une bille qui retombe dans la lane est relancée automatiquement.
 - Banques de cibles **O-R-B** (gauche) et **T-E-R** (droite) : les compléter déclenche un **JACKPOT** (5000 x niveau) et des animations.
-- **5 à 7 bumpers** selon la seed (réacteurs orbitaux low-poly), slingshots, spinner : points et effets à chaque impact.
+- **3 à 6 bumpers** selon la seed, disposés en patterns de vrai flipper (triangle, losange, rangées…), slingshots, spinner : points et effets à chaque impact.
 - Bille sauvegardée pendant 8 secondes après chaque lancement.
 - Record sauvegardé localement (localStorage).
 

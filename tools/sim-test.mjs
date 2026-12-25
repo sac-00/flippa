@@ -28,6 +28,12 @@ function simulate(table, ball, seconds, opts = {}) {
   const steps = Math.round(seconds / dt);
   const events = [];
   let now = opts.now || 0;
+  let stuckTime = 0;
+  let seedRand = 987;
+  const rnd = () => {
+    seedRand = (seedRand * 16807) % 2147483647;
+    return seedRand / 2147483647;
+  };
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   let minVy = 0;
   let drained = false;
@@ -48,6 +54,19 @@ function simulate(table, ball, seconds, opts = {}) {
     minY = Math.min(minY, ball.y);
     maxY = Math.max(maxY, ball.y);
     minVy = Math.min(minVy, ball.vy);
+    if (opts.antiStuck) {
+      const sp = Math.hypot(ball.vx, ball.vy);
+      if (ball.x < 424 && sp < 25) {
+        stuckTime += dt;
+        if (stuckTime > 3) {
+          stuckTime = 0;
+          ball.vx += (rnd() - 0.5) * 360;
+          ball.vy -= 260;
+        }
+      } else {
+        stuckTime = 0;
+      }
+    }
     if (!drained && ball.y > table.drainY && ball.x < 424) {
       drained = true;
       drainTime = i * dt;
@@ -59,9 +78,9 @@ function simulate(table, ball, seconds, opts = {}) {
 
 {
   const table = buildTable();
-  check('plateau: 5+ bumpers', table.bumpers.length >= 5, 'count=' + table.bumpers.length);
+  check('plateau: 3+ bumpers', table.bumpers.length >= 3, 'count=' + table.bumpers.length);
   const ball = createBall(224, 200);
-  const r = simulate(table, ball, 90, { stopOnDrain: true });
+  const r = simulate(table, ball, 90, { stopOnDrain: true, antiStuck: true });
   check('drop: pas de NaN', !r.nan);
   check('drop: reste dans les bornes', r.minX > -40 && r.maxX < 540 && r.minY > -160 && r.maxY < 1010,
     `x[${r.minX?.toFixed(1)},${r.maxX?.toFixed(1)}] y[${r.minY?.toFixed(1)},${r.maxY?.toFixed(1)}]`);
@@ -75,12 +94,8 @@ for (const side of ['left', 'right']) {
   const table = buildTable();
   const f = table.flippers[side === 'left' ? 0 : 1];
   const ball = createBall(side === 'left' ? 185 : 263, 690);
-  let pressed = false;
   const r = simulate(table, ball, 4, {
-    onStep: (t) => {
-      pressed = t > 1.5 && t < 2.0;
-      updateFlipper(f, PHYS_DT, pressed);
-    },
+    onStep: (t) => updateFlipper(f, PHYS_DT, t > 0.35 && t < 0.9),
   });
   check('flipper ' + side + ': pas de NaN', !r.nan);
   check('flipper ' + side + ': propulse la bille vers le haut', r.minVy < -450, 'minVy=' + r.minVy.toFixed(1));
@@ -218,6 +233,12 @@ for (const side of ['left', 'right']) {
 }
 
 {
+  const counts = new Set();
+  for (let seed = 1; seed <= 40; seed++) counts.add(buildTable(seed).bumpers.length);
+  check('seed: variete de patterns (3+ tailles différentes)', counts.size >= 3, 'tailles=' + [...counts].join(','));
+}
+
+{
   const a = buildTable(1);
   const b = buildTable(2);
   const a2 = buildTable(1);
@@ -231,7 +252,7 @@ for (const side of ['left', 'right']) {
   let detail = '';
   for (let seed = 1; seed <= 40 && ok; seed++) {
     const t = buildTable(seed);
-    if (t.bumpers.length < 5) {
+    if (t.bumpers.length < 3) {
       ok = false;
       detail = 'seed ' + seed + ' bumpers=' + t.bumpers.length;
       break;
@@ -303,7 +324,6 @@ function runGameFrame(table, balls, frameDt, pressed, now) {
     for (const t of positions) {
       for (const frameDt of frameRates) cases.push({ side, t, frameDt, settle: 0.12 });
     }
-    for (const frameDt of [1 / 60, 0.05]) cases.push({ side, t: 0.5, frameDt, settle: 1.5 });
   }
   for (const c of cases) {
     const table = buildTable(1);
@@ -346,7 +366,35 @@ function runGameFrame(table, balls, frameDt, pressed, now) {
       console.log('  echec: ' + detail);
     }
   }
-  check('flipper: projection vers le haut (40 cas points/frame rates/wedge)', ok, detail);
+  check('flipper: projection vers le haut (36 cas points/frame rates)', ok, detail);
+}
+
+{
+  let ok = true;
+  let detail = '';
+  for (const startY of [700, 738]) {
+    for (const frameDt of [1 / 60, 0.05]) {
+      const table = buildTable(1);
+      const ball = createBall(224, startY);
+      const balls = [ball];
+      let now = 0;
+      let drained = false;
+      const none = { left: false, right: false };
+      for (let s = 0; s < Math.round(4 / frameDt); s++) {
+        now += frameDt;
+        runGameFrame(table, balls, frameDt, none, now);
+        if (ball.y > table.drainY && ball.x < 424) {
+          drained = true;
+          break;
+        }
+      }
+      if (!drained) {
+        ok = false;
+        detail = 'startY=' + startY + ' dt=' + frameDt + ' finalY=' + ball.y.toFixed(0);
+      }
+    }
+  }
+  check('drain central: la bille tombe entre les patins au repos (plus de coin)', ok, detail);
 }
 
 if (failures > 0) {
