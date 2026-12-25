@@ -37,14 +37,39 @@ html, body {
   inset: 0;
 }
 
-#game {
+#glcanvas, #fxcanvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   display: block;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
+}
+
+#fxcanvas {
+  pointer-events: none;
+}
+
+#vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 45%, transparent 52%, rgba(0, 0, 0, 0.55) 100%);
+  z-index: 5;
+}
+
+#webgl-error {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ice);
+  background: var(--space);
+  z-index: 100;
+  font-size: 13px;
+  line-height: 2;
+  padding: 24px;
+  text-align: center;
 }
 
 #hud {

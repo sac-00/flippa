@@ -15,7 +15,10 @@
 </head>
 <body>
 <div id="app">
-  <canvas id="game"></canvas>
+  <canvas id="glcanvas"></canvas>
+  <canvas id="fxcanvas"></canvas>
+  <div id="vignette"></div>
+  <div id="webgl-error" class="hidden">WebGL est requis pour afficher le jeu en 3D.<br>Essaye un autre navigateur ou active l'accélération matérielle.</div>
 
   <div id="hud">
     <div class="hud-block"><span class="hud-label">SCORE</span><span id="hud-score" class="hud-value">0</span></div>

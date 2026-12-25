@@ -147,6 +147,12 @@ for (const side of ['left', 'right']) {
   let pressRight = false;
   let nextSwitch = 0;
   let launchAt = 0;
+  let stuckTime = 0;
+  let seedRand = 123;
+  const rnd = () => {
+    seedRand = (seedRand * 16807) % 2147483647;
+    return seedRand / 2147483647;
+  };
   const dt = PHYS_DT;
   const steps = Math.round(180 / dt);
   let outOfBounds = null;
@@ -155,9 +161,9 @@ for (const side of ['left', 'right']) {
     const t = i * dt;
     now += dt;
     if (t >= nextSwitch) {
-      pressLeft = Math.random() < 0.4;
-      pressRight = Math.random() < 0.4;
-      nextSwitch = t + 0.4 + Math.random() * 1.2;
+      pressLeft = rnd() < 0.4;
+      pressRight = rnd() < 0.4;
+      nextSwitch = t + 0.4 + rnd() * 1.2;
     }
     updateFlipper(table.flippers[0], dt, pressLeft);
     updateFlipper(table.flippers[1], dt, pressRight);
@@ -184,10 +190,22 @@ for (const side of ['left', 'right']) {
       ball.vx = 0;
       ball.vy = 0;
       launchAt = t + 0.5;
+      stuckTime = 0;
     }
     if (launchAt && t >= launchAt && ball.x > 424 && Math.hypot(ball.vx, ball.vy) < 60) {
-      ball.vy = -(820 + 620 * (0.5 + Math.random() * 0.5));
+      ball.vy = -(820 + 620 * (0.5 + rnd() * 0.5));
       launchAt = 0;
+    }
+    const sp = Math.hypot(ball.vx, ball.vy);
+    if (ball.x < 424 && sp < 25 && !launchAt) {
+      stuckTime += dt;
+      if (stuckTime > 3) {
+        stuckTime = 0;
+        ball.vx += (rnd() - 0.5) * 360;
+        ball.vy -= 260;
+      }
+    } else {
+      stuckTime = 0;
     }
   }
   check('soak 180s: pas de sortie de bornes', !outOfBounds, outOfBounds || '');

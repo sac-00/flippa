@@ -1,7 +1,9 @@
 # FLIPPA // Deep Space
 
 Jeu de flipper jouable dans le navigateur, sur PC et mobile (iPhone / iPad).
-Style : **low-poly spatial 2.5D premium** inspiré StarCraft / N64 / PS1 — projection perspective avec hauteur (murs extrudés, bumpers cylindriques, tablier de cabinet), **éclairage type PBR** (lumière clé chaude + fill bleu, spéculaire, Fresnel/rim, matériaux acier/plastique/chrome/caoutchouc), **ombres douces directionnelles** (penumbra en couches, offset proportionnel à la hauteur) et **occlusion ambiante** aux pieds des murs. Facettes plates, palette acier/ambre/teal, rendu basse résolution pixelisé, planète à anneaux et station orbitale en fond. Zéro néon, zéro synthwave, esprit jeu console rétro.
+Rendu : **vraie 3D temps réel avec Three.js (WebGL)** — meshes PBR (`MeshStandardMaterial`), shadow maps PCF soft, tone mapping ACES, environment map procédurale pour les reflets chrome de la bille, caméra perspective façon flipper vidéo (Zen Pinball / Pinball FX). Palette acier/ambre/teal, zéro néon, zéro effet "jeu flash".
+
+Fond spatial : **planètes en rotation très lente** (géante gazeuse à anneaux, planète océan, lune cratérisée — textures procédurales), champ de 2400 étoiles, nébuleuses et soleil lointain en sprites additifs subtils.
 
 ## Seeds / layouts procéduraux
 
@@ -44,6 +46,7 @@ La tirette est analogique : plus on la tire longtemps/fort, plus le lancement es
 
 ```
 node tools/sim-test.mjs       # tests headless : physique, flippers, tirette, gate, soak 180 s, 40 seeds validées
+node tools/scene-test.mjs     # tests de construction de la scène 3D (meshes, refs, espace, planètes)
 node tools/render-table.mjs 7 # aperçu top-down du layout seed 7 -> tools/table-preview.png
 node tools/render-25d.mjs 42  # aperçu 2.5D du layout seed 42 -> tools/table-25d-preview.png
 ```
@@ -53,5 +56,7 @@ Structure :
 - `js/table.js` — géométrie du plateau + générateur procédural par seed (murs structurels, bumpers/posts/spinner/cibles générés avec contraintes)
 - `js/physics.js` — physique 2D custom (bille, segments, capsules de flippers, impulsions)
 - `js/audio.js` — musique chiptune et SFX (WebAudio, synthesisée, aucun asset)
-- `js/game.js` — boucle de jeu, multibill, rendu canvas 2.5D low-poly (projection perspective `proj()`, extrusions, ombres, dithering, basse résolution), entrées tactiles/clavier, scoring
-- `tools/` — tests et preview de géométrie (Node, sans dépendances)
+- `js/render3d.js` — scène Three.js : table en meshes PBR, lumières + shadow maps, env map, espace avec planètes en rotation lente, synchro physique → meshes, projection monde → écran
+- `js/game.js` — boucle de jeu, multibill, entrées tactiles/clavier, scoring, overlay 2D (particules, popups, banners projetés via la caméra 3D)
+- `js/vendor/three.module.js` — Three.js r160 vendorisé (MIT, licence incluse)
+- `tools/` — tests et previews (Node, sans dépendances)

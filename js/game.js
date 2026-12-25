@@ -1,30 +1,11 @@
-import { W, H, COLORS, buildTable } from './table.js';
+import { W, COLORS, buildTable } from './table.js';
 import { createBall, stepBall, updateFlipper, PHYS_DT } from './physics.js';
 import { AudioEngine } from './audio.js';
+import { createView3d } from './render3d.js';
 
-if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype.roundRect) {
-  CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
-    const rad = Math.min(typeof r === 'number' ? r : 0, w / 2, h / 2);
-    this.moveTo(x + rad, y);
-    this.arcTo(x + w, y, x + w, y + h, rad);
-    this.arcTo(x + w, y + h, x, y + h, rad);
-    this.arcTo(x, y + h, x, y, rad);
-    this.arcTo(x, y, x + w, y, rad);
-    this.closePath();
-    return this;
-  };
-}
-
-const RENDER_SCALE = 0.6;
-const LIGHT_ANGLE = -2.3;
-const PERSP = 0.35;
-const YSCALE = 0.88;
-const ZSCALE = 0.6;
-const MAX_MULTIBALL = 6;
-const WALL_H = 16;
-
-const canvas = document.getElementById('game');
-const g = canvas.getContext('2d');
+const glCanvas = document.getElementById('glcanvas');
+const fxCanvas = document.getElementById('fxcanvas');
+const fx = fxCanvas.getContext('2d');
 const audio = new AudioEngine();
 
 const ui = {
@@ -51,7 +32,15 @@ const ui = {
   plungerFill: document.getElementById('plunger-fill'),
   mute: document.getElementById('btn-mute'),
   pauseBtn: document.getElementById('btn-pause'),
+  webglError: document.getElementById('webgl-error'),
 };
+
+let view3d = null;
+try {
+  view3d = createView3d(glCanvas);
+} catch (e) {
+  ui.webglError.classList.remove('hidden');
+}
 
 function loadHigh() {
   try {
@@ -97,184 +86,23 @@ let ballsInPlay = [];
 let plungerDragCharge = 0;
 const input = { left: false, right: false, plunger: false };
 
-const view = { px: 1, cw: 0, ch: 0, scale: 1, ox: 0, oy: 0 };
+if (view3d) view3d.rebuild(table);
 
-function projS(y) {
-  const t = Math.max(0, Math.min(1, y / H));
-  return 1 / (1 + PERSP * (1 - t));
+let fxW = 1;
+let fxH = 1;
+let fxDpr = 1;
+function resizeFx() {
+  fxDpr = Math.min(window.devicePixelRatio || 1, 2);
+  fxW = fxCanvas.clientWidth || 1;
+  fxH = fxCanvas.clientHeight || 1;
+  fxCanvas.width = Math.round(fxW * fxDpr);
+  fxCanvas.height = Math.round(fxH * fxDpr);
 }
-
-function proj(x, y, z = 0) {
-  const s = projS(y);
-  return [W / 2 + (x - W / 2) * s, y * YSCALE * s - z * ZSCALE * s];
-}
-
-function resize() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const cw = canvas.clientWidth;
-  const ch = canvas.clientHeight;
-  view.px = dpr * RENDER_SCALE;
-  canvas.width = Math.round(cw * view.px);
-  canvas.height = Math.round(ch * view.px);
-  view.cw = cw;
-  view.ch = ch;
-  const short = ch < 540;
-  const vReserve = short ? 8 : 168;
-  const topPad = short ? 4 : 48;
-  view.scale = Math.min((cw - 64) / W, (ch - vReserve) / H);
-  view.ox = (cw - 64 - W * view.scale) / 2;
-  view.oy = topPad + (ch - vReserve - H * view.scale) / 2;
-}
-window.addEventListener('resize', resize);
-
-function mulberry(seed) {
-  let a = seed;
-  return function () {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function hexToRgb(hex) {
-  const n = parseInt(hex.slice(1), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-
-function rgbStr(rgb, f) {
-  return (
-    'rgb(' +
-    Math.min(255, (rgb[0] * f) | 0) + ',' +
-    Math.min(255, (rgb[1] * f) | 0) + ',' +
-    Math.min(255, (rgb[2] * f) | 0) + ')'
-  );
-}
-
-function norm3(x, y, z) {
-  const l = Math.hypot(x, y, z) || 1;
-  return [x / l, y / l, z / l];
-}
-
-function dot3(a, b) {
-  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-}
-
-const LKEY = norm3(-0.5, -0.6, 0.75);
-const LFILL = norm3(0.65, -0.25, 0.45);
-const VDIR = norm3(0, -0.45, 0.9);
-const HKEY = norm3(LKEY[0] + VDIR[0], LKEY[1] + VDIR[1], LKEY[2] + VDIR[2]);
-
-const MATS = {
-  steel: { amb: 0.3, shin: 46, spec: 0.5, rim: 0.22, metal: 0.85 },
-  plastic: { amb: 0.34, shin: 24, spec: 0.38, rim: 0.1, metal: 0.05 },
-  chrome: { amb: 0.26, shin: 95, spec: 1.05, rim: 0.55, metal: 1.0 },
-  rubber: { amb: 0.3, shin: 8, spec: 0.07, rim: 0.04, metal: 0.0 },
-  deck: { amb: 0.32, shin: 6, spec: 0.04, rim: 0.0, metal: 0.1 },
-};
-
-function shade(albedo, N, mat) {
-  const d = Math.max(0, dot3(N, LKEY));
-  const d2 = Math.max(0, dot3(N, LFILL));
-  const sp = Math.pow(Math.max(0, dot3(N, HKEY)), mat.shin) * mat.spec;
-  const fr = Math.pow(1 - Math.max(0, dot3(N, VDIR)), 3) * mat.rim;
-  const sr = 255 * (1 - mat.metal) + albedo[0] * mat.metal;
-  const sg = 255 * (1 - mat.metal) + albedo[1] * mat.metal;
-  const sb = 255 * (1 - mat.metal) + albedo[2] * mat.metal;
-  const r = albedo[0] * (mat.amb + d * 0.8) + 90 * d2 * 0.35 + sr * sp + 110 * fr;
-  const g = albedo[1] * (mat.amb + d * 0.8) + 120 * d2 * 0.35 + sg * sp + 160 * fr;
-  const b = albedo[2] * (mat.amb + d * 0.8) + 200 * d2 * 0.35 + sb * sp + 220 * fr;
-  return 'rgb(' + Math.min(255, r | 0) + ',' + Math.min(255, g | 0) + ',' + Math.min(255, b | 0) + ')';
-}
-
-function makePlanet(seed, baseHex, n) {
-  const rnd = mulberry(seed);
-  const base = hexToRgb(baseHex);
-  const pts = [];
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    const rr = 0.9 + rnd() * 0.18;
-    pts.push([Math.cos(a) * rr, Math.sin(a) * rr]);
-  }
-  const facets = [];
-  for (let i = 0; i < n; i++) {
-    const p1 = pts[i];
-    const p2 = pts[(i + 1) % n];
-    const mid = Math.atan2((p1[1] + p2[1]) / 2, (p1[0] + p2[0]) / 2);
-    const light = Math.max(0, Math.cos(mid - LIGHT_ANGLE));
-    facets.push({ p: [[0, 0], p1, p2], c: rgbStr(base, 0.22 + 0.78 * light) });
-  }
-  return facets;
-}
-
-const planetMain = makePlanet(11, '#3a6ea8', 15);
-const planetMoon = makePlanet(23, '#6b7a8d', 11);
-
-const stars = Array.from({ length: 90 }, () => ({
-  x: Math.random(),
-  y: Math.random(),
-  r: Math.random() * 1.4 + 0.5,
-  p: Math.random() * Math.PI * 2,
-}));
-
-const bigStars = Array.from({ length: 14 }, () => ({
-  x: Math.random(),
-  y: Math.random(),
-  p: Math.random() * Math.PI * 2,
-}));
-
-const nebulas = [
-  { p: [[-0.1, 0.05], [0.35, 0.02], [0.22, 0.42], [-0.05, 0.5]], c: '#12304a', a: 0.35 },
-  { p: [[0.72, 0.55], [1.1, 0.48], [1.05, 0.95], [0.78, 0.92]], c: '#0e3a34', a: 0.3 },
-  { p: [[0.38, 0.85], [0.7, 0.8], [0.62, 1.05], [0.34, 1.0]], c: '#1a2a4a', a: 0.3 },
-];
-
-const deckFacets = [];
-{
-  const rnd = mulberry(42);
-  const shades = ['#0c1826', '#0a1420', '#0e1c2c', '#091220', '#0d1a29'];
-  for (let gy = -64; gy < H + 64; gy += 64) {
-    for (let gx = -64; gx < W + 64; gx += 64) {
-      const j = () => (rnd() - 0.5) * 20;
-      const p = [
-        [gx + j(), gy + j()],
-        [gx + 64 + j(), gy + j()],
-        [gx + 64 + j(), gy + 64 + j()],
-        [gx + j(), gy + 64 + j()],
-      ];
-      const facet = (pts) => {
-        const hex = shades[Math.floor(rnd() * shades.length)];
-        const N = norm3((rnd() - 0.5) * 0.3, (rnd() - 0.5) * 0.3, 1);
-        deckFacets.push({ p: pts, c: shade(hexToRgb(hex), N, MATS.deck) });
-      };
-      facet([p[0], p[1], p[2]]);
-      facet([p[0], p[2], p[3]]);
-    }
-  }
-}
-
-const conduits = [
-  [[40, 240], [40, 300], [90, 300], [90, 380]],
-  [[460, 260], [460, 320], [410, 320], [410, 400]],
-  [[120, 600], [120, 560], [180, 560]],
-  [[330, 600], [330, 560], [380, 560], [380, 620]],
-];
-
-const ditherPattern = (() => {
-  const c = document.createElement('canvas');
-  c.width = 4;
-  c.height = 4;
-  const x = c.getContext('2d');
-  const bayer = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
-  for (let j = 0; j < 4; j++) {
-    for (let i = 0; i < 4; i++) {
-      x.fillStyle = 'rgba(0,0,0,' + (bayer[j][i] / 16) * 0.16 + ')';
-      x.fillRect(i, j, 1, 1);
-    }
-  }
-  return g.createPattern(c, 'repeat');
-})();
+window.addEventListener('resize', () => {
+  if (view3d) view3d.resize();
+  resizeFx();
+});
+resizeFx();
 
 function vibrate(ms) {
   if (navigator.vibrate) navigator.vibrate(ms);
@@ -351,14 +179,12 @@ function addScore(base, x, y, color) {
 function awardMultiball() {
   G.bonusCount += 1;
   G.nextBonus += 20000 + 10000 * G.bonusCount;
-  if (G.state === 'play' && ballsInPlay.length > 0 && ballsInPlay.length < MAX_MULTIBALL) {
-    const toAdd = Math.min(ballsInPlay.length, MAX_MULTIBALL - ballsInPlay.length);
+  if (G.state === 'play' && ballsInPlay.length > 0 && ballsInPlay.length < 6) {
+    const toAdd = Math.min(ballsInPlay.length, 6 - ballsInPlay.length);
     for (let i = 0; i < toAdd; i++) {
       const nb = createBall(224 + (Math.random() - 0.5) * 70, 150 + Math.random() * 50);
       nb.vx = (Math.random() - 0.5) * 260;
       nb.vy = 60 + Math.random() * 140;
-      nb.stuckTime = 0;
-      nb.stuckCount = 0;
       ballsInPlay.push(nb);
       spawnParticles(nb.x, nb.y, 16, COLORS.amber, 220);
     }
@@ -445,8 +271,6 @@ function removeBall(b) {
 
 function respawnBall() {
   const b = createBall(table.spawn.x, table.spawn.y);
-  b.stuckTime = 0;
-  b.stuckCount = 0;
   ballsInPlay = [b];
   G.state = 'ready';
   G.plungerCharge = 0;
@@ -556,6 +380,7 @@ function doLaunch() {
 function startGame() {
   G.seed = forcedSeed !== null ? forcedSeed : (Math.random() * 1e9) >>> 0;
   table = buildTable(G.seed);
+  if (view3d) view3d.rebuild(table);
   setText(ui.titleSeed, G.seed);
   setText(ui.finalSeed, G.seed);
   G.score = 0;
@@ -816,981 +641,97 @@ function update(dt) {
   }
 }
 
-function projPath(pts, z, close) {
-  g.beginPath();
-  let first = true;
-  for (let i = 0; i < pts.length - (close ? 0 : 1); i++) {
-    const a = pts[i];
-    const b = pts[(i + 1) % pts.length];
-    const dist = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const n = Math.max(1, Math.ceil(dist / 40));
-    for (let k = 0; k <= n; k++) {
-      if (i > 0 && k === 0) continue;
-      if (!close && i === pts.length - 1) break;
-      const t = k / n;
-      const p = proj(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, z);
-      if (first) {
-        g.moveTo(p[0], p[1]);
-        first = false;
-      } else {
-        g.lineTo(p[0], p[1]);
-      }
-    }
-  }
-  if (close) g.closePath();
-}
-
-function projFill(pts, z, color) {
-  projPath(pts, z, true);
-  g.fillStyle = color;
-  g.fill();
-}
-
-function projStroke(pts, z, color, width, dash) {
-  g.save();
-  g.strokeStyle = color;
-  g.lineWidth = width;
-  g.lineCap = 'round';
-  g.lineJoin = 'round';
-  if (dash) {
-    g.setLineDash(dash);
-    g.lineDashOffset = -G.time * 24;
-  }
-  projPath(pts, z, false);
-  g.stroke();
-  g.restore();
-}
-
-function projQuadSide(a, b, h, color) {
-  const p1 = proj(a[0], a[1], 0);
-  const p2 = proj(b[0], b[1], 0);
-  const p3 = proj(b[0], b[1], h);
-  const p4 = proj(a[0], a[1], h);
-  g.beginPath();
-  g.moveTo(p1[0], p1[1]);
-  g.lineTo(p2[0], p2[1]);
-  g.lineTo(p3[0], p3[1]);
-  g.lineTo(p4[0], p4[1]);
-  g.closePath();
-  g.fillStyle = color;
-  g.fill();
-}
-
-function frontNormal(a, b) {
-  const ex = b[0] - a[0];
-  const ey = b[1] - a[1];
-  const len = Math.hypot(ex, ey) || 1;
-  const n1y = ex / len;
-  const n2y = -ex / len;
-  return Math.max(n1y, n2y);
-}
-
-function shadowOffset(h) {
-  return [3 + h * 0.4, 4 + h * 0.55];
-}
-
-function softShadowPoly(pts, h, alpha = 0.3) {
-  const [ox, oy] = shadowOffset(h);
-  let cx = 0;
-  let cy = 0;
-  for (const p of pts) {
-    cx += p[0];
-    cy += p[1];
-  }
-  cx /= pts.length;
-  cy /= pts.length;
-  const layers = [[1.3, alpha * 0.18], [1.15, alpha * 0.32], [1.0, alpha * 0.55]];
-  for (const [sc, a] of layers) {
-    const off = pts.map((p) => [cx + (p[0] - cx) * sc + ox * sc, cy + (p[1] - cy) * sc + oy * sc]);
-    projFill(off, 0, 'rgba(0,0,0,' + a + ')');
-  }
-}
-
-function softShadowEllipse(x, y, rx, ry, h, alpha = 0.32) {
-  const [ox, oy] = shadowOffset(h);
-  const c = proj(x + ox, y + oy, 0);
-  const s = projS(y + oy);
-  const layers = [[1.4, alpha * 0.16], [1.2, alpha * 0.28], [1.0, alpha * 0.5]];
-  for (const [sc, a] of layers) {
-    g.fillStyle = 'rgba(0,0,0,' + a + ')';
-    g.beginPath();
-    g.ellipse(c[0], c[1], rx * s * sc, ry * s * sc, 0, 0, Math.PI * 2);
-    g.fill();
-  }
-}
-
-const WALL_STYLES = {
-  arch: { h: 18, side: '#4a2f10', top: '#8a5a1e', hi: COLORS.amber, w: 6 },
-  wall: { h: WALL_H, side: '#0c1622', top: COLORS.steelDark, hi: COLORS.steel, w: 5 },
-  guide: { h: 12, side: '#10302b', top: '#1f6f66', hi: COLORS.teal, w: 4 },
-};
-
-function drawWall(seg) {
-  const st = WALL_STYLES[seg.kind] || WALL_STYLES.wall;
-  const len = Math.hypot(seg.bx - seg.ax, seg.by - seg.ay);
-  const n = Math.max(1, Math.ceil(len / 40));
-  const base = [];
-  const top = [];
-  for (let k = 0; k <= n; k++) {
-    const t = k / n;
-    const x = seg.ax + (seg.bx - seg.ax) * t;
-    const y = seg.ay + (seg.by - seg.ay) * t;
-    base.push(proj(x, y, 0));
-    top.push(proj(x, y, st.h));
-  }
-  const mx = (seg.ax + seg.bx) / 2;
-  const my = (seg.ay + seg.by) / 2;
-  let nx = -(seg.by - seg.ay);
-  let ny = seg.bx - seg.ax;
-  const nl = Math.hypot(nx, ny) || 1;
-  nx /= nl;
-  ny /= nl;
-  if ((250 - mx) * nx + (450 - my) * ny < 0) {
-    nx = -nx;
-    ny = -ny;
-  }
-  projFill(
-    [[seg.ax, seg.ay], [seg.bx, seg.by], [seg.bx + nx * 26, seg.by + ny * 26], [seg.ax + nx * 26, seg.ay + ny * 26]],
-    0, 'rgba(0,0,0,0.10)'
-  );
-  projFill(
-    [[seg.ax, seg.ay], [seg.bx, seg.by], [seg.bx + nx * 12, seg.by + ny * 12], [seg.ax + nx * 12, seg.ay + ny * 12]],
-    0, 'rgba(0,0,0,0.14)'
-  );
-  g.beginPath();
-  g.moveTo(base[0][0], base[0][1]);
-  for (const p of base) g.lineTo(p[0], p[1]);
-  for (let i = top.length - 1; i >= 0; i--) g.lineTo(top[i][0], top[i][1]);
-  g.closePath();
-  g.fillStyle = shade(hexToRgb(st.side), norm3(nx, ny, 0.35), MATS.steel);
-  g.fill();
-  g.save();
-  g.lineCap = 'round';
-  g.lineJoin = 'round';
-  g.strokeStyle = shade(hexToRgb(st.top), [0, 0, 1], MATS.steel);
-  g.lineWidth = st.w;
-  g.beginPath();
-  g.moveTo(top[0][0], top[0][1]);
-  for (const p of top) g.lineTo(p[0], p[1]);
-  g.stroke();
-  g.strokeStyle = st.hi;
-  g.lineWidth = Math.max(1, st.w * 0.32);
-  g.beginPath();
-  g.moveTo(top[0][0], top[0][1]);
-  for (const p of top) g.lineTo(p[0], p[1]);
-  g.stroke();
-  g.restore();
-}
-
-function drawPlanet(facets, fx, fy, fr) {
-  const cx = fx * view.cw;
-  const cy = fy * view.ch;
-  const R = Math.min(view.cw, view.ch) * fr;
-  g.save();
-  g.translate(cx, cy);
-  g.scale(R, R);
-  for (const f of facets) {
-    g.fillStyle = f.c;
-    g.beginPath();
-    g.moveTo(f.p[0][0], f.p[0][1]);
-    g.lineTo(f.p[1][0], f.p[1][1]);
-    g.lineTo(f.p[2][0], f.p[2][1]);
-    g.closePath();
-    g.fill();
-  }
-  g.strokeStyle = 'rgba(5,8,15,0.85)';
-  g.lineWidth = 0.035;
-  g.beginPath();
-  g.arc(0, 0, 1, 0, Math.PI * 2);
-  g.stroke();
-  g.restore();
-}
-
-function drawRing(cx, cy, R) {
-  g.save();
-  g.translate(cx, cy);
-  g.rotate(-0.35);
-  g.scale(1, 0.32);
-  g.beginPath();
-  g.arc(0, 0, R * 1.75, 0, Math.PI * 2);
-  g.arc(0, 0, R * 1.38, 0, Math.PI * 2, true);
-  g.fillStyle = 'rgba(255,179,71,0.32)';
-  g.fill('evenodd');
-  g.strokeStyle = 'rgba(255,140,26,0.5)';
-  g.lineWidth = R * 0.02;
-  g.beginPath();
-  g.arc(0, 0, R * 1.75, 0, Math.PI * 2);
-  g.stroke();
-  g.restore();
-}
-
-function drawStation() {
-  const S = Math.min(view.cw, view.ch) * 0.15;
-  const cx = view.cw * 0.13;
-  const cy = view.ch * 0.32;
-  g.save();
-  g.translate(cx, cy);
-  g.rotate(-0.12 + Math.sin(G.time * 0.15) * 0.04);
-  g.scale(S, S);
-  g.lineWidth = 0.02;
-  g.fillStyle = '#101d2c';
-  g.strokeStyle = COLORS.steel;
-  g.fillRect(-0.08, -0.55, 0.16, 1.1);
-  g.strokeRect(-0.08, -0.55, 0.16, 1.1);
-  g.fillStyle = '#0e2036';
-  g.fillRect(-0.95, -0.22, 0.75, 0.44);
-  g.strokeRect(-0.95, -0.22, 0.75, 0.44);
-  g.fillRect(0.2, -0.22, 0.75, 0.44);
-  g.strokeRect(0.2, -0.22, 0.75, 0.44);
-  g.strokeStyle = 'rgba(74,107,133,0.5)';
-  g.lineWidth = 0.008;
-  for (let i = 1; i < 4; i++) {
-    g.beginPath();
-    g.moveTo(-0.95 + i * 0.1875, -0.22);
-    g.lineTo(-0.95 + i * 0.1875, 0.22);
-    g.stroke();
-    g.beginPath();
-    g.moveTo(0.2 + i * 0.1875, -0.22);
-    g.lineTo(0.2 + i * 0.1875, 0.22);
-    g.stroke();
-  }
-  g.beginPath();
-  g.moveTo(-0.95, 0);
-  g.lineTo(-0.2, 0);
-  g.stroke();
-  g.beginPath();
-  g.moveTo(0.2, 0);
-  g.lineTo(0.95, 0);
-  g.stroke();
-  g.fillStyle = '#1b2a3a';
-  g.strokeStyle = COLORS.steelLight;
-  g.lineWidth = 0.02;
-  g.beginPath();
-  g.moveTo(-0.14, 0.55);
-  g.lineTo(0.14, 0.55);
-  g.lineTo(0.08, 0.75);
-  g.lineTo(-0.08, 0.75);
-  g.closePath();
-  g.fill();
-  g.stroke();
-  g.fillStyle = 'rgba(255,59,59,' + (0.35 + 0.65 * Math.abs(Math.sin(G.time * 3))) + ')';
-  g.fillRect(-0.03, -0.64, 0.06, 0.06);
-  g.fillStyle = 'rgba(255,179,71,' + (0.35 + 0.65 * Math.abs(Math.sin(G.time * 3 + 2))) + ')';
-  g.fillRect(-0.03, 0.8, 0.06, 0.06);
-  g.restore();
-}
-
-function drawBackground() {
-  const { cw, ch } = view;
-  g.fillStyle = COLORS.space;
-  g.fillRect(0, 0, cw, ch);
-
-  for (const n of nebulas) {
-    g.save();
-    g.globalAlpha = n.a;
-    g.fillStyle = n.c;
-    g.beginPath();
-    g.moveTo(n.p[0][0] * cw, n.p[0][1] * ch);
-    for (let i = 1; i < n.p.length; i++) g.lineTo(n.p[i][0] * cw, n.p[i][1] * ch);
-    g.closePath();
-    g.fill();
-    g.restore();
-  }
-
-  for (const s of stars) {
-    g.globalAlpha = 0.25 + 0.55 * Math.abs(Math.sin(G.time * 1.4 + s.p));
-    g.fillStyle = '#cfe8ff';
-    g.fillRect(s.x * cw, s.y * ch, s.r, s.r);
-  }
-  for (const s of bigStars) {
-    const a = 0.3 + 0.6 * Math.abs(Math.sin(G.time * 1.1 + s.p));
-    g.globalAlpha = a;
-    g.fillStyle = '#ffffff';
-    const x = s.x * cw;
-    const y = s.y * ch;
-    g.fillRect(x - 2, y, 5, 1);
-    g.fillRect(x, y - 2, 1, 5);
-  }
-  g.globalAlpha = 1;
-
-  drawPlanet(planetMoon, 0.12, 0.78, 0.12);
-
-  const px = 0.82 * cw;
-  const py = 0.24 * ch;
-  const pr = Math.min(cw, ch) * 0.3;
-  drawRing(px, py, pr);
-  drawPlanet(planetMain, 0.82, 0.24, 0.3);
-  g.save();
-  g.beginPath();
-  g.rect(px - pr * 2, py, pr * 4, pr * 2);
-  g.clip();
-  drawRing(px, py, pr);
-  g.restore();
-
-  drawStation();
-}
-
 function chamferPts(x, y, w, h, c) {
   return [
-    [x + c, y],
-    [x + w - c, y],
-    [x + w, y + c],
-    [x + w, y + h - c],
-    [x + w - c, y + h],
-    [x + c, y + h],
-    [x, y + h - c],
-    [x, y + c],
+    [x + c, y], [x + w - c, y], [x + w, y + c], [x + w, y + h - c],
+    [x + w - c, y + h], [x + c, y + h], [x, y + h - c], [x, y + c],
   ];
 }
 
-function drawDeck() {
-  const deck = chamferPts(6, 6, W - 12, H - 12, 26);
-  projFill(deck, 0, 'rgba(10,20,32,0.88)');
-  g.save();
-  projPath(deck, 0, true);
-  g.clip();
-  g.globalAlpha = 0.75;
-  for (const f of deckFacets) projFill(f.p, 0, f.c);
-  g.globalAlpha = 1;
-  const aoGrad = g.createLinearGradient(0, 0, 0, 340);
-  aoGrad.addColorStop(0, 'rgba(0,0,0,0.28)');
-  aoGrad.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = aoGrad;
-  projPath([[0, 0], [W, 0], [W, 340], [0, 340]], 0, true);
-  g.fill();
-  g.strokeStyle = 'rgba(74,107,133,0.14)';
-  g.lineWidth = 1;
-  for (let x = 0; x <= W; x += 128) projStroke([[x, 0], [x, H]], 0, 'rgba(74,107,133,0.14)', 1);
-  for (let y = 0; y <= H; y += 128) projStroke([[0, y], [W, y]], 0, 'rgba(74,107,133,0.14)', 1);
-  g.fillStyle = 'rgba(127,168,201,0.3)';
-  for (let x = 0; x <= W; x += 128) {
-    for (let y = 0; y <= H; y += 128) {
-      const p = proj(x, y, 0);
-      g.fillRect(p[0] - 1.5, p[1] - 1.5, 3, 3);
-    }
-  }
-  g.restore();
-
-  projStroke(deck.concat([deck[0]]), 0, COLORS.steelLight, 3);
-  projStroke(chamferPts(16, 16, W - 32, H - 32, 20).concat([[16 + 20, 16]]), 0, 'rgba(255,179,71,0.5)', 1.5);
-
-  for (let i = 0; i < deck.length; i++) {
-    const v = deck[i];
-    const prev = deck[(i + deck.length - 1) % deck.length];
-    const next = deck[(i + 1) % deck.length];
-    const d1 = Math.hypot(prev[0] - v[0], prev[1] - v[1]) || 1;
-    const d2 = Math.hypot(next[0] - v[0], next[1] - v[1]) || 1;
-    const a = [v[0] + ((prev[0] - v[0]) / d1) * 42, v[1] + ((prev[1] - v[1]) / d1) * 42];
-    const b = [v[0] + ((next[0] - v[0]) / d2) * 42, v[1] + ((next[1] - v[1]) / d2) * 42];
-    projStroke([a, v, b], 0, COLORS.amber, 5);
-  }
-
-  g.save();
-  g.globalAlpha = 0.05;
-  projStroke([[W / 2, 350], [W / 2 + 62, 472], [W / 2 - 62, 472], [W / 2, 350]], 0, COLORS.ice, 3);
-  projStroke([[W / 2, 388], [W / 2 + 32, 450], [W / 2 - 32, 450], [W / 2, 388]], 0, COLORS.amber, 2);
-  g.restore();
-
-  for (const trace of conduits) {
-    projStroke(trace, 0, 'rgba(127,168,201,0.2)', 2);
-    g.fillStyle = 'rgba(255,179,71,0.3)';
-    for (const p of trace) {
-      const q = proj(p[0], p[1], 0);
-      g.fillRect(q[0] - 2, q[1] - 2, 4, 4);
-    }
-  }
-
-  projFill([[120, 780], [380, 780], [380, 894], [120, 894]], 0, 'rgba(255,59,59,0.06)');
-  projFill([[120, 868], [380, 868], [380, 894], [120, 894]], 0, 'rgba(255,59,59,0.12)');
-  g.save();
-  g.globalAlpha = 0.4 + 0.3 * Math.abs(Math.sin(G.time * 5));
-  for (let i = 0; i < 3; i++) {
-    const y = 806 + i * 18;
-    projFill([[W / 2 - 9, y], [W / 2 + 9, y], [W / 2, y + 10]], 2, COLORS.red);
-  }
-  g.restore();
+function tracePts(pts) {
+  fx.beginPath();
+  fx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) fx.lineTo(pts[i][0], pts[i][1]);
+  fx.closePath();
 }
 
-function drawApron() {
-  const p1 = proj(6, 894, 0);
-  const p2 = proj(494, 894, 0);
-  const drop = 74;
-  const expand = 16;
-  const b1 = [p1[0] - expand, p1[1] + drop];
-  const b2 = [p2[0] + expand, p2[1] + drop];
-  g.beginPath();
-  g.moveTo(p1[0], p1[1]);
-  g.lineTo(p2[0], p2[1]);
-  g.lineTo(b2[0], b2[1]);
-  g.lineTo(b1[0], b1[1]);
-  g.closePath();
-  g.fillStyle = '#0d1826';
-  g.fill();
-  g.strokeStyle = COLORS.steel;
-  g.lineWidth = 2;
-  g.stroke();
-  g.strokeStyle = COLORS.amber;
-  g.lineWidth = 3;
-  g.beginPath();
-  g.moveTo(p1[0], p1[1]);
-  g.lineTo(p2[0], p2[1]);
-  g.stroke();
-  const t = 0.55;
-  g.strokeStyle = 'rgba(255,179,71,0.35)';
-  g.lineWidth = 2;
-  g.beginPath();
-  g.moveTo(p1[0] + (b1[0] - p1[0]) * t, p1[1] + (b1[1] - p1[1]) * t);
-  g.lineTo(p2[0] + (b2[0] - p2[0]) * t, p2[1] + (b2[1] - p2[1]) * t);
-  g.stroke();
-  const cx = (p1[0] + p2[0]) / 2;
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillStyle = COLORS.steelLight;
-  g.font = '13px "Press Start 2P", monospace';
-  g.fillText('FLIPPA // DEEP SPACE', cx, p1[1] + drop * 0.38);
-  g.fillStyle = COLORS.steel;
-  g.font = '7px "Press Start 2P", monospace';
-  g.fillText('◀ ▶ PATINS  •  TIRE = TIRETTE', cx, p1[1] + drop * 0.68);
-  g.textAlign = 'right';
-  g.fillStyle = COLORS.amber;
-  g.fillText('SEED ' + G.seed, p2[0] - 10, p1[1] + drop * 0.68);
-  g.textAlign = 'center';
-}
-
-function drawBumper(b) {
-  const pulse = 1 + 0.03 * Math.sin(G.time * 4 + b.phase) + b.flash * 0.1;
-  const r = b.r * pulse;
-  const h = 24;
-  const sides = 8;
-  const rot = Math.PI / 8;
-  const base = hexToRgb(b.color);
-  softShadowEllipse(b.x, b.y, r * 1.05, r * 0.42, h, 0.34);
-  for (let i = 0; i < sides; i++) {
-    const a1 = rot + (i / sides) * Math.PI * 2;
-    const a2 = rot + ((i + 1) / sides) * Math.PI * 2;
-    const mid = (a1 + a2) / 2;
-    if (Math.sin(mid) <= 0.05) continue;
-    const v1 = [b.x + Math.cos(a1) * r, b.y + Math.sin(a1) * r];
-    const v2 = [b.x + Math.cos(a2) * r, b.y + Math.sin(a2) * r];
-    projQuadSide(v1, v2, h, shade(base, norm3(Math.cos(mid), Math.sin(mid), 0.25), MATS.plastic));
-  }
-  const c = proj(b.x, b.y, h);
-  for (let i = 0; i < sides; i++) {
-    const a1 = rot + (i / sides) * Math.PI * 2;
-    const a2 = rot + ((i + 1) / sides) * Math.PI * 2;
-    const mid = (a1 + a2) / 2;
-    const p1 = proj(b.x + Math.cos(a1) * r, b.y + Math.sin(a1) * r, h);
-    const p2 = proj(b.x + Math.cos(a2) * r, b.y + Math.sin(a2) * r, h);
-    g.fillStyle = shade(base, norm3(Math.cos(mid) * 0.45, Math.sin(mid) * 0.45, 1), MATS.plastic);
-    g.beginPath();
-    g.moveTo(c[0], c[1]);
-    g.lineTo(p1[0], p1[1]);
-    g.lineTo(p2[0], p2[1]);
-    g.closePath();
-    g.fill();
-  }
-  const outline = [];
-  for (let i = 0; i < sides; i++) {
-    const a = rot + (i / sides) * Math.PI * 2;
-    outline.push([b.x + Math.cos(a) * r, b.y + Math.sin(a) * r]);
-  }
-  projStroke(outline.concat([outline[0]]), h, COLORS.ink, 2);
-  const s = projS(b.y);
-  g.save();
-  g.translate(c[0], c[1]);
-  g.rotate(Math.PI / 4);
-  g.fillStyle = 'rgba(5,8,15,0.75)';
-  g.fillRect(-r * 0.3 * s, -r * 0.3 * s, r * 0.6 * s, r * 0.6 * s);
-  g.fillStyle = COLORS.ice;
-  g.fillRect(-r * 0.1 * s, -r * 0.1 * s, r * 0.2 * s, r * 0.2 * s);
-  g.restore();
-  if (b.flash > 0) {
-    g.save();
-    g.globalAlpha = b.flash * 0.55;
-    projFill(outline, h, '#ffffff');
-    g.globalAlpha = b.flash * 0.7;
-    const rr = r + (1 - b.flash) * 26;
-    const ring = [];
-    for (let i = 0; i < sides; i++) {
-      const a = rot + (i / sides) * Math.PI * 2;
-      ring.push([b.x + Math.cos(a) * rr, b.y + Math.sin(a) * rr]);
-    }
-    projStroke(ring.concat([ring[0]]), h, COLORS.ice, 2.5);
-    g.restore();
-  }
-}
-
-function drawPost(p) {
-  const h = 10;
-  softShadowEllipse(p.x, p.y, p.r, p.r * 0.45, h, 0.3);
-  const sides = 8;
-  const pts = [];
-  for (let i = 0; i < sides; i++) {
-    const a = Math.PI / 8 + (i / sides) * Math.PI * 2;
-    pts.push([p.x + Math.cos(a) * p.r, p.y + Math.sin(a) * p.r]);
-  }
-  for (let i = 0; i < sides; i++) {
-    const a = pts[i];
-    const b = pts[(i + 1) % sides];
-    if (frontNormal(a, b) <= 0.05) continue;
-    const mx = (a[0] + b[0]) / 2 - p.x;
-    const my = (a[1] + b[1]) / 2 - p.y;
-    projQuadSide(a, b, h, shade(hexToRgb(COLORS.steelDark), norm3(mx, my, 0.4), MATS.steel));
-  }
-  projFill(pts, h, shade(hexToRgb(COLORS.steelLight), [0, 0, 1], MATS.steel));
-  projStroke(pts.concat([pts[0]]), h, COLORS.ink, 1.5);
-  const c = proj(p.x - p.r * 0.3, p.y - p.r * 0.3, h);
-  g.fillStyle = 'rgba(255,255,255,0.35)';
-  g.fillRect(c[0] - 1.5, c[1] - 1.5, 3, 3);
-}
-
-function drawTarget(t) {
-  const h = 12;
-  const cx = t.ax;
-  const cy = t.ay + 18;
-  const scale = 1 + t.flash * 0.15;
-  const rect = [[-11, -24], [11, -24], [11, 24], [-11, 24]].map((p) => [
-    cx + p[0] * scale,
-    cy + p[1] * scale,
-  ]);
-  softShadowPoly(rect, h, 0.32);
-  for (let i = 0; i < 4; i++) {
-    const a = rect[i];
-    const b = rect[(i + 1) % 4];
-    if (frontNormal(a, b) <= 0.05) continue;
-    const mx = (a[0] + b[0]) / 2 - cx;
-    const my = (a[1] + b[1]) / 2 - cy;
-    projQuadSide(a, b, h, shade(hexToRgb(t.lit ? t.color : '#0e1c2c'), norm3(mx, my, 0.3), MATS.plastic));
-  }
-  projFill(rect, h, shade(hexToRgb(t.lit ? t.color : '#16283c'), [0, 0, 1], t.lit ? MATS.plastic : MATS.steel));
-  projStroke(rect.concat([rect[0]]), h, t.lit ? COLORS.ink : COLORS.steel, 2);
-  const c = proj(cx, cy, h);
-  const s = projS(cy);
-  g.save();
-  g.font = Math.round(17 * s) + 'px "Press Start 2P", monospace';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillStyle = t.lit ? COLORS.ink : COLORS.steelLight;
-  g.fillText(t.letter, c[0], c[1] + 1);
-  if (t.flash > 0) {
-    g.globalAlpha = t.flash * 0.5;
-    projFill(rect, h, '#ffffff');
-  }
-  g.restore();
-}
-
-function drawBankLabel(bankName) {
-  const x = bankName === 'orb' ? 62 : 386;
-  const c = proj(x, 582, 4);
-  g.save();
-  g.globalAlpha = 0.8;
-  g.fillStyle = bankName === 'orb' ? COLORS.teal : COLORS.amber;
-  g.font = '9px "Press Start 2P", monospace';
-  g.textAlign = 'center';
-  g.fillText(bankName === 'orb' ? 'O-R-B' : 'T-E-R', c[0], c[1]);
-  g.restore();
-}
-
-function drawSling(s) {
-  const h = 14;
-  const [a, b, c] = s.points;
-  const pts = [a, b, c];
-  softShadowPoly(pts, h, 0.32);
-  const gcx = (a[0] + b[0] + c[0]) / 3;
-  const gcy = (a[1] + b[1] + c[1]) / 3;
-  for (let i = 0; i < 3; i++) {
-    const p1 = pts[i];
-    const p2 = pts[(i + 1) % 3];
-    if (frontNormal(p1, p2) <= 0.05) continue;
-    const mx = (p1[0] + p2[0]) / 2 - gcx;
-    const my = (p1[1] + p2[1]) / 2 - gcy;
-    projQuadSide(p1, p2, h, shade(hexToRgb(i === 0 ? '#5a1a26' : '#1c0d12'), norm3(mx, my, 0.3), MATS.rubber));
-  }
-  projFill(pts, h, shade(hexToRgb('#3a121c'), norm3(0.15, 0.25, 1), MATS.rubber));
-  if (s.flash > 0) {
-    g.save();
-    g.globalAlpha = s.flash * 0.5;
-    projFill(pts, h, COLORS.red);
-    g.restore();
-  }
-  projStroke([a, b], h, COLORS.ink, 8);
-  projStroke([a, b], h, '#7a1f2b', 5);
-  projStroke([a, b], h, COLORS.red, 2);
-  projStroke([b, c], h, COLORS.steelDark, 3);
-  projStroke([c, a], h, COLORS.steelDark, 3);
-}
-
-function flipperPoly(f, angle) {
-  const dx = Math.cos(angle);
-  const dy = Math.sin(angle);
-  const nx = -dy;
-  const ny = dx;
-  const tx = f.px + dx * f.len;
-  const ty = f.py + dy * f.len;
-  const r0 = f.r;
-  const r1 = f.r * 0.6;
-  return [
-    [f.px + nx * r0, f.py + ny * r0],
-    [tx + nx * r1, ty + ny * r1],
-    [tx - nx * r1, ty - ny * r1],
-    [f.px - nx * r0, f.py - ny * r0],
-  ];
-}
-
-function drawFlipper(f) {
-  const h = 10;
-  const poly = flipperPoly(f, f.angle);
-  softShadowPoly(poly, h, 0.32);
-  if (Math.abs(f.omega) > 8) {
-    const pa = f.angle - f.omega * 0.03;
-    g.save();
-    g.globalAlpha = 0.22;
-    projFill(flipperPoly(f, pa), h, COLORS.amber);
-    g.restore();
-  }
-  let gcx = 0;
-  let gcy = 0;
-  for (const p of poly) {
-    gcx += p[0];
-    gcy += p[1];
-  }
-  gcx /= 4;
-  gcy /= 4;
-  for (let i = 0; i < 4; i++) {
-    const a = poly[i];
-    const b = poly[(i + 1) % 4];
-    if (frontNormal(a, b) <= 0.05) continue;
-    const mx = (a[0] + b[0]) / 2 - gcx;
-    const my = (a[1] + b[1]) / 2 - gcy;
-    projQuadSide(a, b, h, shade(hexToRgb('#22384c'), norm3(mx, my, 0.3), MATS.steel));
-  }
-  projFill([poly[0], poly[1], poly[2]], h, shade(hexToRgb(COLORS.steelLight), norm3(-0.12, -0.18, 1), MATS.steel));
-  projFill([poly[0], poly[2], poly[3]], h, shade(hexToRgb(COLORS.steel), norm3(0.12, 0.08, 1), MATS.steel));
-  projStroke(poly.concat([poly[0]]), h, COLORS.ink, 2);
-  const edgeA = [poly[0], poly[1]];
-  const edgeB = [poly[3], poly[2]];
-  const edge = edgeA[0][1] + edgeA[1][1] < edgeB[0][1] + edgeB[1][1] ? edgeA : edgeB;
-  projStroke(edge, h, COLORS.amber, 2.5);
-  const pc = proj(f.px, f.py, h);
-  const s = projS(f.py);
-  g.save();
-  g.translate(pc[0], pc[1]);
-  g.fillStyle = COLORS.steelDark;
-  g.strokeStyle = COLORS.amber;
-  g.lineWidth = 2;
-  g.beginPath();
-  for (let i = 0; i < 8; i++) {
-    const a = Math.PI / 8 + (i / 8) * Math.PI * 2;
-    const x = Math.cos(a) * 6 * s;
-    const y = Math.sin(a) * 6 * s;
-    if (i === 0) g.moveTo(x, y);
-    else g.lineTo(x, y);
-  }
-  g.closePath();
-  g.fill();
-  g.stroke();
-  g.restore();
-}
-
-function drawSpinner() {
-  const sp = table.spinner;
-  const cx = (sp.ax + sp.bx) / 2;
-  const cy = sp.ay;
-  const a = sp.angle;
-  const farY = cy + 24 * Math.sin(a);
-  const farZ = Math.max(3, 18 - 22 * Math.cos(a));
-  for (const px of [sp.ax, sp.bx]) {
-    const base = proj(px, cy, 0);
-    const top = proj(px, cy, 20);
-    g.strokeStyle = COLORS.ink;
-    g.lineWidth = 7;
-    g.beginPath();
-    g.moveTo(base[0], base[1]);
-    g.lineTo(top[0], top[1]);
-    g.stroke();
-    g.strokeStyle = COLORS.steelLight;
-    g.lineWidth = 4;
-    g.beginPath();
-    g.moveTo(base[0], base[1]);
-    g.lineTo(top[0], top[1]);
-    g.stroke();
-  }
-  const quad = [
-    [cx - 32, cy],
-    [cx + 32, cy],
-    [cx + 32, farY],
-    [cx - 32, farY],
-  ];
-  const zs = [18, 18, farZ, farZ];
-  g.beginPath();
-  for (let i = 0; i < 4; i++) {
-    const p = proj(quad[i][0], quad[i][1], zs[i]);
-    if (i === 0) g.moveTo(p[0], p[1]);
-    else g.lineTo(p[0], p[1]);
-  }
-  g.closePath();
-  g.fillStyle = shade(hexToRgb(COLORS.amber), norm3(0, Math.sin(a), 0.35 + Math.cos(a) * 0.5), MATS.steel);
-  g.fill();
-  g.strokeStyle = COLORS.ink;
-  g.lineWidth = 2;
-  g.stroke();
-  g.beginPath();
-  const m1 = proj(cx - 32, cy, 18);
-  const m2 = proj(cx + 32, cy, 18);
-  g.moveTo(m1[0], m1[1]);
-  g.lineTo(m2[0], m2[1]);
-  g.strokeStyle = COLORS.orange;
-  g.lineWidth = 4;
-  g.stroke();
-  if (sp.flash > 0) {
-    g.save();
-    g.globalAlpha = sp.flash * 0.5;
-    g.beginPath();
-    for (let i = 0; i < 4; i++) {
-      const p = proj(quad[i][0], quad[i][1], zs[i]);
-      if (i === 0) g.moveTo(p[0], p[1]);
-      else g.lineTo(p[0], p[1]);
-    }
-    g.closePath();
-    g.fillStyle = '#ffffff';
-    g.fill();
-    g.restore();
-  }
-}
-
-function drawPlunger() {
-  const p = table.plunger;
-  const charge = Math.max(G.plungerCharge, plungerDragCharge);
-  projFill([[p.laneMinX, p.topY], [p.laneMaxX, p.topY], [p.laneMaxX, p.floorY], [p.laneMinX, p.floorY]], 0, 'rgba(74,107,133,0.07)');
-  if (G.state === 'ready') {
-    g.save();
-    g.globalAlpha = 0.4 + 0.3 * Math.abs(Math.sin(G.time * 5));
-    for (let i = 0; i < 3; i++) {
-      const y = 780 - i * 26 - ((G.time * 40) % 26);
-      projFill([[p.x - 8, y + 8], [p.x + 8, y + 8], [p.x, y]], 3, COLORS.amber);
-    }
-    g.restore();
-  }
-  const rodTop = 852 + charge * 34;
-  projStroke([[p.x, rodTop], [p.x, 892]], 9, COLORS.ink, 17);
-  projStroke([[p.x, rodTop], [p.x, 892]], 9, shade(hexToRgb('#8fa8bd'), norm3(0, 1, 0.4), MATS.steel), 12);
-  for (let y = rodTop + 6; y < 892; y += 8) {
-    projStroke([[p.x - 6, y], [p.x + 6, y]], 9, 'rgba(5,8,15,0.3)', 1);
-  }
-  const plate = chamferPts(p.x - 16, 884, 32, 9, 3);
-  projQuadSide(plate[3], plate[2], 6, COLORS.ink);
-  projFill(plate, 6, COLORS.steelDark);
-  projStroke(plate.concat([plate[0]]), 6, COLORS.amber, 1.5);
-  const frame = [[459, 688], [474, 688], [474, 854], [459, 854]];
-  projStroke(frame.concat([frame[0]]), 6, COLORS.steel, 1.5);
-  for (let i = 0; i < 10; i++) {
-    const y = 838 - i * 16;
-    const lit = charge >= (i + 1) / 10 - 0.001;
-    const col = lit ? (i < 5 ? COLORS.amber : i < 8 ? COLORS.orange : COLORS.red) : 'rgba(74,107,133,0.15)';
-    projFill([[462, y], [471, y], [471, y + 12], [462, y + 12]], 6, col);
-  }
-  if (G.state === 'ready' && charge < 0.05) {
-    const c = proj(p.x, 672, 24);
-    g.save();
-    g.globalAlpha = 0.5 + 0.4 * Math.abs(Math.sin(G.time * 4));
-    g.fillStyle = COLORS.amber;
-    g.font = '8px "Press Start 2P", monospace';
-    g.textAlign = 'center';
-    g.fillText('TIRE', c[0], c[1]);
-    g.restore();
-  }
-}
-
-function drawBall(b) {
-  const s = projS(b.y);
-  softShadowEllipse(b.x, b.y, b.r * 1.1, b.r * 0.45, b.r, 0.35);
-  const n = b.trail.length;
-  for (let i = 0; i < n; i++) {
-    const t = b.trail[i];
-    const p = proj(t.x, t.y, b.r);
-    g.globalAlpha = (i / n) * 0.2;
-    g.fillStyle = COLORS.ice;
-    const sz = Math.max(1, b.r * (0.2 + (0.8 * i) / n) * s);
-    g.fillRect(p[0] - sz / 2, p[1] - sz / 2, sz, sz);
-  }
-  g.globalAlpha = 1;
-  const sides = 8;
-  const r = b.r;
-  const base = hexToRgb(COLORS.ice);
-  const c = proj(b.x, b.y, r);
-  for (let i = 0; i < sides; i++) {
-    const a1 = (i / sides) * Math.PI * 2 + b.rot;
-    const a2 = ((i + 1) / sides) * Math.PI * 2 + b.rot;
-    const mid = (a1 + a2) / 2;
-    const p1 = proj(b.x + Math.cos(a1) * r, b.y + Math.sin(a1) * r, r);
-    const p2 = proj(b.x + Math.cos(a2) * r, b.y + Math.sin(a2) * r, r);
-    g.fillStyle = shade(base, norm3(Math.cos(mid) * 0.85, Math.sin(mid) * 0.85, 0.55), MATS.chrome);
-    g.beginPath();
-    g.moveTo(c[0], c[1]);
-    g.lineTo(p1[0], p1[1]);
-    g.lineTo(p2[0], p2[1]);
-    g.closePath();
-    g.fill();
-  }
-  const outline = [];
-  for (let i = 0; i < sides; i++) {
-    const a = (i / sides) * Math.PI * 2 + b.rot;
-    outline.push([b.x + Math.cos(a) * r, b.y + Math.sin(a) * r]);
-  }
-  projStroke(outline.concat([outline[0]]), r, COLORS.ink, 1.5);
-}
-
-function drawTable() {
-  drawDeck();
-  drawApron();
-
-  const walls = table.segments
-    .filter((s) => s.kind === 'arch' || s.kind === 'wall' || s.kind === 'guide')
-    .sort((a, b) => (a.ay + a.by) / 2 - (b.ay + b.by) / 2);
-  for (const w of walls) drawWall(w);
-
-  for (const seg of table.segments) {
-    if (seg.kind === 'gate') {
-      projStroke([[seg.ax, seg.ay], [seg.bx, seg.by]], 14, COLORS.amber, 3, [8, 6]);
-    }
-  }
-
-  const items = [];
-  items.push({ y: 164, f: drawSpinner });
-  for (const b of table.bumpers) items.push({ y: b.y, f: () => drawBumper(b) });
-  for (const p of table.posts) items.push({ y: p.y, f: () => drawPost(p) });
-  for (const bankName of ['orb', 'ter']) {
-    for (const t of table.targets[bankName]) items.push({ y: t.ay + 18, f: () => drawTarget(t) });
-    items.push({ y: 582, f: () => drawBankLabel(bankName) });
-  }
-  for (const s of table.slings) items.push({ y: 612, f: () => drawSling(s) });
-  for (const f of table.flippers) items.push({ y: 734, f: () => drawFlipper(f) });
-  items.push({ y: 830, f: drawPlunger });
-  items.sort((a, b) => a.y - b.y);
-  for (const it of items) it.f();
-
-  const sorted = [...ballsInPlay].sort((a, b) => a.y - b.y);
-  for (const b of sorted) drawBall(b);
-}
-
-function drawParticles() {
-  for (const p of G.particles) {
-    const q = proj(p.x, p.y, p.pz);
-    g.globalAlpha = Math.max(0, p.life / p.max);
-    g.fillStyle = p.color;
-    g.fillRect(q[0] - p.size / 2, q[1] - p.size / 2, p.size, p.size);
-  }
-  g.globalAlpha = 1;
-}
-
-function drawPopups() {
-  g.save();
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  for (const p of G.popups) {
-    const q = proj(p.x, p.y, 34);
-    const s = projS(p.y);
-    g.globalAlpha = Math.max(0, p.life / p.max);
-    g.font = Math.round(12 * s) + 'px "Press Start 2P", monospace';
-    g.lineWidth = 3;
-    g.strokeStyle = COLORS.ink;
-    g.strokeText(p.text, q[0], q[1]);
-    g.fillStyle = p.color;
-    g.fillText(p.text, q[0], q[1]);
-  }
-  g.restore();
-}
-
-function drawBanner() {
-  if (!G.banner) return;
+function drawBannerFx() {
+  if (!G.banner || !view3d) return;
   const age = G.time - G.banner.start;
   if (age > 2) return;
   const pop = 1 + 0.35 * Math.exp(-age * 9);
   const alpha = age > 1.5 ? Math.max(0, 1 - (age - 1.5) / 0.5) : 1;
   const jitter = age < 0.25 ? (Math.random() - 0.5) * 6 : 0;
-  const anchor = proj(W / 2, 320, 40);
-  const bw = Math.max(260, G.banner.text.length * 24 + 48);
-  const bh = G.banner.sub ? 88 : 60;
-  g.save();
-  g.translate(anchor[0] + jitter, anchor[1]);
-  g.scale(pop, pop);
-  g.globalAlpha = alpha;
-  const pts = chamferPts(-bw / 2, -bh / 2, bw, bh, 12);
-  g.beginPath();
-  g.moveTo(pts[0][0], pts[0][1]);
-  for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]);
-  g.closePath();
-  g.fillStyle = 'rgba(5,8,15,0.85)';
-  g.fill();
-  g.strokeStyle = G.banner.color;
-  g.lineWidth = 2.5;
-  g.stroke();
-  g.strokeStyle = COLORS.steel;
-  g.lineWidth = 1;
-  const pts2 = chamferPts(-bw / 2 + 5, -bh / 2 + 5, bw - 10, bh - 10, 8);
-  g.beginPath();
-  g.moveTo(pts2[0][0], pts2[0][1]);
-  for (let i = 1; i < pts2.length; i++) g.lineTo(pts2[i][0], pts2[i][1]);
-  g.closePath();
-  g.stroke();
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.font = '24px "Press Start 2P", monospace';
-  g.lineWidth = 5;
-  g.strokeStyle = COLORS.ink;
-  g.strokeText(G.banner.text, 0, G.banner.sub ? -12 : 0);
-  g.fillStyle = G.banner.color;
-  g.fillText(G.banner.text, 0, G.banner.sub ? -12 : 0);
+  const anchor = view3d.project(W / 2, 320, 60);
+  const scale = Math.min(1.2, Math.max(0.62, fxW / 620));
+  const bw = Math.max(260, G.banner.text.length * 24 + 48) * scale;
+  const bh = (G.banner.sub ? 88 : 60) * scale;
+  fx.save();
+  fx.translate(anchor.x + jitter, anchor.y);
+  fx.scale(pop, pop);
+  fx.globalAlpha = alpha;
+  tracePts(chamferPts(-bw / 2, -bh / 2, bw, bh, 12 * scale));
+  fx.fillStyle = 'rgba(5,8,15,0.85)';
+  fx.fill();
+  fx.strokeStyle = G.banner.color;
+  fx.lineWidth = 2.5;
+  fx.stroke();
+  fx.strokeStyle = '#4a6b85';
+  fx.lineWidth = 1;
+  tracePts(chamferPts(-bw / 2 + 5, -bh / 2 + 5, bw - 10, bh - 10, 8 * scale));
+  fx.stroke();
+  fx.textAlign = 'center';
+  fx.textBaseline = 'middle';
+  fx.font = Math.round(24 * scale) + 'px "Press Start 2P", monospace';
+  fx.lineWidth = 5;
+  fx.strokeStyle = '#05080f';
+  fx.strokeText(G.banner.text, 0, G.banner.sub ? -12 * scale : 0);
+  fx.fillStyle = G.banner.color;
+  fx.fillText(G.banner.text, 0, G.banner.sub ? -12 * scale : 0);
   if (G.banner.sub) {
-    g.font = '10px "Press Start 2P", monospace';
-    g.lineWidth = 4;
-    g.strokeStyle = COLORS.ink;
-    g.strokeText(G.banner.sub, 0, 24);
-    g.fillStyle = COLORS.ice;
-    g.fillText(G.banner.sub, 0, 24);
+    fx.font = Math.round(10 * scale) + 'px "Press Start 2P", monospace';
+    fx.lineWidth = 4;
+    fx.strokeStyle = '#05080f';
+    fx.strokeText(G.banner.sub, 0, 24 * scale);
+    fx.fillStyle = '#cfe8ff';
+    fx.fillText(G.banner.sub, 0, 24 * scale);
   }
-  g.restore();
+  fx.restore();
 }
 
-function drawFX() {
+function drawFx() {
+  if (!view3d) return;
+  fx.setTransform(fxDpr, 0, 0, fxDpr, 0, 0);
+  fx.clearRect(0, 0, fxW, fxH);
+  for (const p of G.particles) {
+    const q = view3d.project(p.x, p.y, p.pz);
+    if (!q.visible) continue;
+    fx.globalAlpha = Math.max(0, p.life / p.max);
+    fx.fillStyle = p.color;
+    fx.fillRect(q.x - p.size / 2, q.y - p.size / 2, p.size, p.size);
+  }
+  fx.globalAlpha = 1;
+  fx.textAlign = 'center';
+  fx.textBaseline = 'middle';
+  fx.font = '12px "Press Start 2P", monospace';
+  for (const p of G.popups) {
+    const q = view3d.project(p.x, p.y, 34);
+    if (!q.visible) continue;
+    fx.globalAlpha = Math.max(0, p.life / p.max);
+    fx.lineWidth = 3;
+    fx.strokeStyle = '#05080f';
+    fx.strokeText(p.text, q.x, q.y);
+    fx.fillStyle = p.color;
+    fx.fillText(p.text, q.x, q.y);
+  }
+  fx.globalAlpha = 1;
+  drawBannerFx();
   if (G.flash > 0.01) {
-    g.globalAlpha = Math.min(0.18, G.flash * 0.18);
-    g.fillStyle = '#ffffff';
-    g.fillRect(-20, -20, W + 40, H + 40);
-    g.globalAlpha = 1;
+    fx.globalAlpha = Math.min(0.18, G.flash * 0.18);
+    fx.fillStyle = '#ffffff';
+    fx.fillRect(0, 0, fxW, fxH);
+    fx.globalAlpha = 1;
   }
-  g.save();
-  g.globalAlpha = 0.06;
-  g.fillStyle = '#000000';
-  for (let y = -20; y < H + 20; y += 3) g.fillRect(-20, y, W + 40, 1);
-  g.restore();
-  g.save();
-  g.fillStyle = ditherPattern;
-  g.fillRect(-20, -20, W + 40, H + 40);
-  g.restore();
-  const vg = g.createRadialGradient(W / 2, 420, H * 0.25, W / 2, 420, H * 0.75);
-  vg.addColorStop(0, 'rgba(0,0,0,0)');
-  vg.addColorStop(1, 'rgba(0,0,0,0.5)');
-  g.fillStyle = vg;
-  g.fillRect(-20, -20, W + 40, H + 40);
-}
-
-function render() {
-  g.setTransform(view.px, 0, 0, view.px, 0, 0);
-  g.clearRect(0, 0, view.cw, view.ch);
-  drawBackground();
-  g.save();
-  const sh = G.shake;
-  const shx = (Math.random() - 0.5) * sh * 26;
-  const shy = (Math.random() - 0.5) * sh * 26;
-  g.translate(view.ox + shx, view.oy + shy);
-  g.scale(view.scale, view.scale);
-  drawTable();
-  drawParticles();
-  drawPopups();
-  drawBanner();
-  drawFX();
-  g.restore();
 }
 
 let lastBonusPct = -1;
@@ -1826,11 +767,15 @@ function frame(t) {
   const dt = Math.min((t - last) / 1000, 0.05);
   last = t;
   if (!G.paused) update(dt);
-  render();
+  if (view3d) {
+    const charge = Math.max(G.plungerCharge, plungerDragCharge);
+    view3d.sync(table, { time: G.time, charge, gameState: G.state, balls: ballsInPlay }, G.paused ? 0 : dt);
+    view3d.render(dt, G.paused ? 0 : G.shake);
+    drawFx();
+  }
   updateHud();
 }
 
-resize();
 setText(ui.high, G.high);
 setText(ui.titleHigh, G.high);
 setText(ui.titleSeed, G.seed);
