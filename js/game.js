@@ -595,11 +595,12 @@ function update(dt) {
     }
   }
 
-  updateFlipper(table.flippers[0], dt, input.left && !G.paused);
-  updateFlipper(table.flippers[1], dt, input.right && !G.paused);
-
-  if (G.state !== 'play' && G.state !== 'ready') return;
-  if (G.paused) return;
+  const playing = G.state === 'play' || G.state === 'ready';
+  if (!playing || G.paused) {
+    updateFlipper(table.flippers[0], dt, input.left && !G.paused);
+    updateFlipper(table.flippers[1], dt, input.right && !G.paused);
+  }
+  if (!playing || G.paused) return;
 
   G.elapsed += dt;
   const newLevel = Math.min(10, 1 + Math.floor(G.score / 15000) + Math.floor(G.elapsed / 45));
@@ -626,8 +627,12 @@ function update(dt) {
     const steps = Math.max(1, Math.ceil(dt / PHYS_DT));
     const h = dt / steps;
     const events = [];
+    for (let i = 0; i < steps; i++) {
+      updateFlipper(table.flippers[0], h, input.left);
+      updateFlipper(table.flippers[1], h, input.right);
+      for (const b of ballsInPlay) stepBall(b, h, world, events);
+    }
     for (const b of ballsInPlay) {
-      for (let i = 0; i < steps; i++) stepBall(b, h, world, events);
       b.rot += Math.hypot(b.vx, b.vy) * dt * 0.04;
       b.trail.push({ x: b.x, y: b.y });
       if (b.trail.length > 14) b.trail.shift();

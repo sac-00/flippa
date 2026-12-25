@@ -88,14 +88,34 @@ function collideFlipper(ball, f) {
     dy = -1;
     dist = 1;
   }
-  const nx = dx / dist;
-  const ny = dy / dist;
-  ball.x += nx * (minDist - dist);
-  ball.y += ny * (minDist - dist);
+  let nx = dx / dist;
+  let ny = dy / dist;
   const rx = px - f.px;
   const ry = py - f.py;
   const vsx = -f.omega * ry;
   const vsy = f.omega * rx;
+  let swept = false;
+  if (f.pressed && Math.abs(f.omega) > 8) {
+    const norm = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+    const ba = Math.atan2(ball.y - f.py, ball.x - f.px);
+    const rel = norm(ba - f.angle);
+    const delta = norm((f.prevAngle ?? f.angle) - f.angle);
+    const lo = Math.min(0, delta) - 0.06;
+    const hi = Math.max(0, delta) + 0.06;
+    const rad = Math.hypot(ball.x - f.px, ball.y - f.py);
+    const vsLen = Math.hypot(vsx, vsy);
+    if (rad < f.len + minDist && rel >= lo && rel <= hi && vsLen > 1 && nx * vsx + ny * vsy < 0) {
+      nx = vsx / vsLen;
+      ny = vsy / vsLen;
+      ball.x = px + nx * minDist;
+      ball.y = py + ny * minDist;
+      swept = true;
+    }
+  }
+  if (!swept) {
+    ball.x += nx * (minDist - dist);
+    ball.y += ny * (minDist - dist);
+  }
   const relx = ball.vx - vsx;
   const rely = ball.vy - vsy;
   const vn = relx * nx + rely * ny;
@@ -114,6 +134,8 @@ function collideFlipper(ball, f) {
 }
 
 export function updateFlipper(f, dt, pressed) {
+  f.pressed = pressed;
+  f.prevAngle = f.angle;
   const target = pressed ? f.active : f.rest;
   const speed = pressed ? 34 : 15;
   const diff = target - f.angle;

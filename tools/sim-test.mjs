@@ -192,6 +192,9 @@ for (const side of ['left', 'right']) {
       launchAt = t + 0.5;
       stuckTime = 0;
     }
+    if (!launchAt && ball.x > 428 && ball.y > 795 && Math.hypot(ball.vx, ball.vy) < 90) {
+      launchAt = t + 0.4;
+    }
     if (launchAt && t >= launchAt && ball.x > 424 && Math.hypot(ball.vx, ball.vy) < 60) {
       ball.vy = -(820 + 620 * (0.5 + rnd() * 0.5));
       launchAt = 0;
@@ -273,6 +276,77 @@ for (const side of ['left', 'right']) {
     }
   }
   check('seed: 40 layouts valides + sims stables', ok, detail);
+}
+
+const ball0r = 9;
+
+function runGameFrame(table, balls, frameDt, pressed, now) {
+  const steps = Math.max(1, Math.ceil(frameDt / PHYS_DT));
+  const h = frameDt / steps;
+  const world = makeWorld(table, now);
+  const events = [];
+  for (let i = 0; i < steps; i++) {
+    updateFlipper(table.flippers[0], h, pressed.left);
+    updateFlipper(table.flippers[1], h, pressed.right);
+    for (const b of balls) stepBall(b, h, world, events);
+  }
+  return events;
+}
+
+{
+  let ok = true;
+  let detail = '';
+  const frameRates = [1 / 60, 1 / 30, 0.05];
+  const positions = [0.2, 0.35, 0.5, 0.65, 0.8, 0.92];
+  const cases = [];
+  for (const side of ['left', 'right']) {
+    for (const t of positions) {
+      for (const frameDt of frameRates) cases.push({ side, t, frameDt, settle: 0.12 });
+    }
+    for (const frameDt of [1 / 60, 0.05]) cases.push({ side, t: 0.5, frameDt, settle: 1.5 });
+  }
+  for (const c of cases) {
+    const table = buildTable(1);
+    const f = table.flippers[c.side === 'left' ? 0 : 1];
+    const dx = Math.cos(f.rest);
+    const dy = Math.sin(f.rest);
+    let nx = -dy;
+    let ny = dx;
+    if (ny > 0) {
+      nx = -nx;
+      ny = -ny;
+    }
+    const cx = f.px + dx * f.len * c.t;
+    const cy = f.py + dy * f.len * c.t;
+    const ball = createBall(cx + nx * (ball0r + f.r), cy + ny * (ball0r + f.r));
+    const balls = [ball];
+    let now = 0;
+    const press = { left: c.side === 'left', right: c.side === 'right' };
+    const none = { left: false, right: false };
+    for (let s = 0; s < Math.round(c.settle / c.frameDt); s++) {
+      now += c.frameDt;
+      runGameFrame(table, balls, c.frameDt, none, now);
+    }
+    const restY = ball.y;
+    let minVy = 0;
+    let minY = ball.y;
+    const total = 0.8;
+    const pressTime = 0.35;
+    for (let s = 0; s < Math.round(total / c.frameDt); s++) {
+      now += c.frameDt;
+      const pressed = s * c.frameDt < pressTime ? press : none;
+      runGameFrame(table, balls, c.frameDt, pressed, now);
+      minVy = Math.min(minVy, ball.vy);
+      minY = Math.min(minY, ball.y);
+    }
+    const label = c.side + ' t=' + c.t + ' dt=' + c.frameDt.toFixed(3) + ' settle=' + c.settle;
+    if (minVy > -250 || minY > restY - 25) {
+      ok = false;
+      detail = label + ' minVy=' + minVy.toFixed(0) + ' restY=' + restY.toFixed(0) + ' minY=' + minY.toFixed(0);
+      console.log('  echec: ' + detail);
+    }
+  }
+  check('flipper: projection vers le haut (40 cas points/frame rates/wedge)', ok, detail);
 }
 
 if (failures > 0) {

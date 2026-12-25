@@ -44,7 +44,7 @@ function polyline(points, props) {
 }
 
 function makeFlipper(side, px, py, rest, active) {
-  return { side, px, py, len: 66, r: 9, rest, active, angle: rest, omega: 0 };
+  return { side, px, py, len: 66, r: 9, rest, active, angle: rest, prevAngle: rest, omega: 0, pressed: false };
 }
 
 export function buildTable(seed = 1) {
