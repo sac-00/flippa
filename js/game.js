@@ -667,12 +667,23 @@ function drawBannerFx() {
   const pop = 1 + 0.35 * Math.exp(-age * 9);
   const alpha = age > 1.5 ? Math.max(0, 1 - (age - 1.5) / 0.5) : 1;
   const jitter = age < 0.25 ? (Math.random() - 0.5) * 6 : 0;
-  const anchor = view3d.project(W / 2, 320, 60);
-  const scale = Math.min(1.2, Math.max(0.62, fxW / 620));
+  const topEdge = view3d.project(W / 2, 0, 30);
+  const barRect = ui.bonusFill.parentElement.getBoundingClientRect();
+  let hudBottom = barRect.bottom + 18;
+  if (!ui.multi.classList.contains('hidden')) {
+    hudBottom = Math.max(hudBottom, ui.multi.getBoundingClientRect().bottom + 8);
+  }
+  const baseH = G.banner.sub ? 88 : 60;
+  let scale = Math.min(1.2, Math.max(0.62, fxW / 620));
+  const gap = topEdge.y - hudBottom;
+  if (gap < baseH * scale + 20) {
+    scale = Math.min(scale, Math.max(0.45, (gap - 12) / baseH));
+  }
   const bw = Math.max(260, G.banner.text.length * 24 + 48) * scale;
-  const bh = (G.banner.sub ? 88 : 60) * scale;
+  const bh = baseH * scale;
+  const anchorY = gap >= bh + 20 ? hudBottom + gap / 2 : Math.max(bh / 2 + 6, topEdge.y - bh / 2 - 10);
   fx.save();
-  fx.translate(anchor.x + jitter, anchor.y);
+  fx.translate(fxW / 2 + jitter, anchorY);
   fx.scale(pop, pop);
   fx.globalAlpha = alpha;
   tracePts(chamferPts(-bw / 2, -bh / 2, bw, bh, 12 * scale));
