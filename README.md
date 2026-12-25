@@ -1,7 +1,7 @@
 # FLIPPA // Deep Space
 
 Jeu de flipper jouable dans le navigateur, sur PC et mobile (iPhone / iPad).
-Style : **low-poly spatial** inspiré StarCraft / N64 / PS1 — facettes plates, palette acier/ambre/teal, rendu basse résolution pixelisé, planète à anneaux et station orbitale en fond. Zéro néon, zéro synthwave.
+Style : **low-poly spatial 2.5D** inspiré StarCraft / N64 / PS1 — projection perspective avec hauteur (murs extrudés, bumpers cylindriques, ombres portées, tablier de cabinet), facettes plates, palette acier/ambre/teal, rendu basse résolution pixelisé, planète à anneaux et station orbitale en fond. Zéro néon, zéro synthwave, esprit jeu console rétro.
 
 ## Jouer
 
@@ -11,9 +11,10 @@ Ou en local : servir le dossier racine en statique (par exemple `python3 -m http
 
 ## Règles
 
-- 1 plateau, 5 billes. Faire le meilleur score possible.
+- 1 plateau, 5 billes en réserve. Faire le meilleur score possible.
 - Le jeu devient plus difficile au fil du score et du temps (gravité, bumpers, vitesse) : 10 niveaux.
-- Tous les 20 000 points (puis à chaque palier croissant) : **billes restantes x2**.
+- Tous les 20 000 points (puis à chaque palier croissant) : **MULTIBILL** — les billes **en jeu** doublent (1 → 2 → 4, max x6). La réserve n'est jamais multipliée. À max, bonus de 5000 x niveau.
+- Pendant un multibill, une bille drainée n'épuise pas la réserve : seule la dernière bille compte. Une bille qui retombe dans la lane est relancée automatiquement.
 - Banques de cibles **O-R-B** (gauche) et **T-E-R** (droite) : les compléter déclenche un **JACKPOT** (5000 x niveau) et des animations.
 - **6 bumpers** (réacteurs orbitaux low-poly), slingshots, spinner : points et effets à chaque impact.
 - Bille sauvegardée pendant 8 secondes après chaque lancement.
@@ -43,5 +44,5 @@ Structure :
 - `js/table.js` — géométrie du plateau (murs, bumpers, cibles, flippers, tirette)
 - `js/physics.js` — physique 2D custom (bille, segments, capsules de flippers, impulsions)
 - `js/audio.js` — musique chiptune et SFX (WebAudio, synthesisée, aucun asset)
-- `js/game.js` — boucle de jeu, rendu canvas low-poly (facettes plates, dithering, basse résolution), entrées tactiles/clavier, scoring
+- `js/game.js` — boucle de jeu, multibill, rendu canvas 2.5D low-poly (projection perspective `proj()`, extrusions, ombres, dithering, basse résolution), entrées tactiles/clavier, scoring
 - `tools/` — tests et preview de géométrie (Node, sans dépendances)

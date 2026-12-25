@@ -1,7 +1,7 @@
 export const PHYS_DT = 1 / 240;
 
 export function createBall(x, y) {
-  return { x, y, vx: 0, vy: 0, r: 9, rot: 0, trail: [] };
+  return { x, y, vx: 0, vy: 0, r: 9, rot: 0, stuckTime: 0, stuckCount: 0, trail: [] };
 }
 
 function clamp(v, lo, hi) {

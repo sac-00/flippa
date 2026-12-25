@@ -64,11 +64,11 @@ export function buildTable() {
   const slingL = { points: [[84, 572], [150, 636], [88, 652]], flash: 0 };
   const slingR = { points: [[364, 572], [298, 636], [360, 652]], flash: 0 };
   add({ ax: 84, ay: 572, bx: 150, by: 636, kind: 'sling', kick: 430, cooldown: 0.12, e: 0.4, sling: slingL });
-  add({ ax: 150, ay: 636, bx: 88, by: 652, kind: 'wall' });
-  add({ ax: 88, ay: 652, bx: 84, by: 572, kind: 'wall' });
+  add({ ax: 150, ay: 636, bx: 88, by: 652, kind: 'slingedge' });
+  add({ ax: 88, ay: 652, bx: 84, by: 572, kind: 'slingedge' });
   add({ ax: 364, ay: 572, bx: 298, by: 636, kind: 'sling', kick: 430, cooldown: 0.12, e: 0.4, sling: slingR });
-  add({ ax: 298, ay: 636, bx: 360, by: 652, kind: 'wall' });
-  add({ ax: 360, ay: 652, bx: 364, by: 572, kind: 'wall' });
+  add({ ax: 298, ay: 636, bx: 360, by: 652, kind: 'slingedge' });
+  add({ ax: 360, ay: 652, bx: 364, by: 572, kind: 'slingedge' });
   add({ ax: 150, ay: 636, bx: 168, by: 706, kind: 'guide', e: 0.3 });
   add({ ax: 298, ay: 636, bx: 280, by: 706, kind: 'guide', e: 0.3 });
 

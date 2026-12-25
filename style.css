@@ -106,9 +106,26 @@ html, body {
   white-space: nowrap;
 }
 
+#hud-multi {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 110px);
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 9px;
+  color: var(--amber);
+  background: rgba(10, 20, 32, 0.85);
+  border: 1px solid var(--amber);
+  padding: 4px 10px;
+  text-shadow: 1px 1px 0 #000;
+  pointer-events: none;
+  z-index: 10;
+  white-space: nowrap;
+  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+}
+
 #bonus-bar {
   position: absolute;
-  top: calc(env(safe-area-inset-top, 0px) + 62px);
+  top: calc(env(safe-area-inset-top, 0px) + 80px);
   left: 50%;
   transform: translateX(-50%);
   width: min(280px, 56%);
