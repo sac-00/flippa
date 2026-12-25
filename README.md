@@ -32,6 +32,7 @@ Ou en local : servir le dossier racine en statique (par exemple `python3 -m http
 - **2 spinners traversants** (haut du plateau + entrée de lane droite) : la bille les traverse en les ralentissant légèrement, ils tournent et rapportent des points.
 - **3 à 6 bumpers** selon la seed, disposés en patterns de vrai flipper (triangle, losange, rangées…), slingshots : points et effets à chaque impact.
 - Bille sauvegardée pendant 8 secondes après chaque lancement.
+- **Effets HUD** : score à rouleau animé avec halo pendant le comptage, bump du record, secousse rouge à la perte d'une bille, alerte pulsée à 2 billes ou moins, flash au montage de niveau, jackpot qui pulse d'autant plus vite qu'il est élevé (et flash à la collecte), barre de bonus animée qui s'illumine à 80 % et flashe au multibill, indicateur multibill pulsé.
 - La lane de lancement est protégée par un **gate anti-retour** sur toute sa largeur : une bille en jeu ne peut plus y retomber. La puissance de lancement **s'adapte à la gravité du niveau** (un lancement à mi-charge dégage toujours la lane, même au niveau 10). En multibill, une bille qui retombe sur la tirette est relancée automatiquement à pleine puissance ; après 3 tentatives elle est replacée dans le jeu.
 - Record sauvegardé localement (localStorage).
 
@@ -52,6 +53,7 @@ La tirette est analogique : plus on la tire longtemps/fort, plus le lancement es
 ```
 node tools/sim-test.mjs       # tests headless : physique, flippers, tirette, gate, soak 180 s, 40 seeds validées
 node tools/scene-test.mjs     # tests de construction de la scène 3D (meshes, refs, espace, planètes)
+node tools/hud-test.mjs       # tests des effets HUD (roll-up score, bumps, alertes, jackpot)
 node tools/render-table.mjs 7 # aperçu top-down du layout seed 7 -> tools/table-preview.png
 node tools/render-25d.mjs 42  # aperçu 2.5D du layout seed 42 -> tools/table-25d-preview.png
 ```

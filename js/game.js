@@ -16,6 +16,7 @@ const ui = {
   save: document.getElementById('hud-save'),
   multi: document.getElementById('hud-multi'),
   jackpot: document.getElementById('hud-jackpot'),
+  bonusBar: document.getElementById('bonus-bar'),
   bonusFill: document.getElementById('bonus-fill'),
   bonusLabel: document.getElementById('bonus-label'),
   title: document.getElementById('overlay-title'),
@@ -464,6 +465,12 @@ function startGame() {
   G.bonusCount = 0;
   G.jackpot = 5000;
   G.dropResetAt = 0;
+  hudScoreShown = 0;
+  setText(ui.score, 0);
+  prevHudBalls = -1;
+  prevHudLevel = -1;
+  prevHudJackpot = -1;
+  prevHudHigh = -1;
   G.particles = [];
   G.popups = [];
   G.banner = null;
@@ -845,24 +852,72 @@ function drawFx() {
 
 let lastBonusPct = -1;
 let lastPlungerPct = -1;
-function updateHud() {
-  setText(ui.score, G.score);
-  setText(ui.high, Math.max(G.high, G.score));
+let hudScoreShown = 0;
+let prevHudBalls = -1;
+let prevHudLevel = -1;
+let prevHudJackpot = -1;
+let prevHudHigh = -1;
+
+function restartAnim(el, cls) {
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+}
+
+function updateHud(dt) {
+  const playing = G.state === 'play' || G.state === 'ready';
+  const k = 1 - Math.exp(-(dt || 0.016) * 14);
+  if (hudScoreShown !== G.score) {
+    hudScoreShown += (G.score - hudScoreShown) * k;
+    if (Math.abs(G.score - hudScoreShown) < 1) hudScoreShown = G.score;
+    setText(ui.score, Math.round(hudScoreShown));
+  }
+  ui.score.parentElement.classList.toggle('hud-scoring', hudScoreShown !== G.score);
+  const high = Math.max(G.high, G.score);
+  if (high !== prevHudHigh) {
+    if (prevHudHigh >= 0 && high > prevHudHigh) restartAnim(ui.high.parentElement, 'hud-bump');
+    prevHudHigh = high;
+  }
+  setText(ui.high, high);
+  if (G.balls !== prevHudBalls) {
+    if (prevHudBalls >= 0 && G.balls < prevHudBalls) restartAnim(ui.balls.parentElement, 'hud-lose');
+    prevHudBalls = G.balls;
+  }
   setText(ui.balls, G.balls);
+  ui.balls.parentElement.classList.toggle('hud-danger', playing && !G.paused && G.balls <= 2);
+  if (G.level !== prevHudLevel) {
+    if (prevHudLevel >= 0 && G.level > prevHudLevel) restartAnim(ui.level.parentElement, 'hud-levelup');
+    prevHudLevel = G.level;
+  }
   setText(ui.level, G.level);
+  if (G.jackpot !== prevHudJackpot) {
+    if (prevHudJackpot >= 0) {
+      if (G.jackpot < prevHudJackpot) restartAnim(ui.jackpot.parentElement, 'hud-jackpot-hit');
+      else restartAnim(ui.jackpot.parentElement, 'hud-bump');
+    }
+    prevHudJackpot = G.jackpot;
+  }
   setText(ui.jackpot, G.jackpot);
-  const saveOn = (G.state === 'play' || G.state === 'ready') && G.time < G.ballSaveUntil && !G.paused;
+  ui.jackpot.classList.toggle('hud-jp-pulse', playing && !G.paused && G.jackpot > 8000);
+  const jpDur = (1.6 - Math.min(1, G.jackpot / 60000) * 1.1).toFixed(2) + 's';
+  if (ui.jackpot._dur !== jpDur) {
+    ui.jackpot._dur = jpDur;
+    ui.jackpot.style.animationDuration = jpDur;
+  }
+  const saveOn = playing && G.time < G.ballSaveUntil && !G.paused;
   ui.save.classList.toggle('hidden', !saveOn);
   const multi = ballsInPlay.length;
-  const multiOn = multi > 1 && (G.state === 'play' || G.state === 'ready') && !G.paused;
+  const multiOn = multi > 1 && playing && !G.paused;
   ui.multi.classList.toggle('hidden', !multiOn);
   if (multiOn) setText(ui.multi, 'EN JEU x' + multi);
   const pct = Math.min(100, (G.score / G.nextBonus) * 100);
   if (Math.abs(pct - lastBonusPct) > 0.5) {
+    if (lastBonusPct > 30 && pct < lastBonusPct - 20) restartAnim(ui.bonusBar, 'hud-bonus-flash');
     lastBonusPct = pct;
     ui.bonusFill.style.width = pct + '%';
     setText(ui.bonusLabel, 'PROCHAIN : MULTIBILL x2');
   }
+  ui.bonusBar.classList.toggle('hud-close', playing && !G.paused && pct >= 80);
   const charge = Math.max(G.plungerCharge, plungerDragCharge);
   const ppct = Math.round(charge * 100);
   if (ppct !== lastPlungerPct) {
@@ -883,7 +938,7 @@ function frame(t) {
     view3d.render(dt, G.paused ? 0 : G.shake);
     drawFx();
   }
-  updateHud();
+  updateHud(dt);
 }
 
 setText(ui.high, G.high);
