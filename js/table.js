@@ -89,6 +89,28 @@ export function buildTable(seed = 1) {
     ax: spinnerCx - 32, ay: 164, bx: spinnerCx + 32, by: 164, kind: 'spinner', r: 3, e: 0.3,
     cooldown: 0.25, angle: 0, flash: 0,
   });
+  const spinner2 = add({
+    ax: 397, ay: 470, bx: 421, by: 470, kind: 'spinner', r: 3, e: 0.3,
+    cooldown: 0.25, angle: 0, flash: 0,
+  });
+  const spinners = [spinner, spinner2];
+
+  const dropSide = rnd() < 0.5 ? 'left' : 'right';
+  const dropX = dropSide === 'left' ? 62 : 386;
+  const dropBank = [];
+  const dropLetters = ['T', 'O', 'P'];
+  for (let i = 0; i < 3; i++) {
+    const seg = add({
+      ax: dropX, ay: 200 + i * 46, bx: dropX, by: 200 + i * 46 + 36,
+      kind: 'drop', r: 7, e: 0.4, cooldown: 0.3, up: true,
+      letter: dropLetters[i], color: COLORS.orange, side: dropSide,
+    });
+    dropBank.push(seg);
+  }
+
+  const saucerX = [170, 224, 278][Math.floor(rnd() * 3)];
+  const saucer = { x: saucerX, y: 525, r: 13, kind: 'saucer' };
+  circles.push(saucer);
 
   const palette = [COLORS.amber, COLORS.teal, COLORS.orange, COLORS.ice, COLORS.red];
   const PATTERNS = [
@@ -147,6 +169,7 @@ export function buildTable(seed = 1) {
     if (bumpers.some((b) => Math.hypot(b.x - x, b.y - y) < b.r + r + 24)) continue;
     if (posts.some((p) => Math.hypot(p.x - x, p.y - y) < 44)) continue;
     if (Math.hypot(x - spinnerCx, y - 164) < r + 30) continue;
+    if (Math.hypot(x - saucerX, y - 525) < r + 13 + 24) continue;
     const c = { x, y, r, kind: 'post', e: 0.5 };
     posts.push(c);
     circles.push(c);
@@ -182,7 +205,9 @@ export function buildTable(seed = 1) {
     bumpers,
     posts,
     targets,
-    spinner,
+    spinners,
+    dropBank,
+    saucer,
     flippers,
     slings: [slingL, slingR],
     plunger: { x: 450, laneMinX: 424, laneMaxX: 476, floorY: 860, topY: 200 },

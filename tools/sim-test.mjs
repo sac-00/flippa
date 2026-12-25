@@ -264,9 +264,22 @@ for (const side of ['left', 'right']) {
         detail = 'seed ' + seed + ' bounds bumper ' + i;
         break;
       }
-      if (Math.hypot(A.x - t.spinner.ax - 32, A.y - 164) < A.r + 30) {
+      const sp1 = t.spinners[0];
+      const sp1cx = (sp1.ax + sp1.bx) / 2;
+      if (Math.hypot(A.x - sp1cx, A.y - sp1.ay) < A.r + 42) {
         ok = false;
         detail = 'seed ' + seed + ' spinner clearance';
+        break;
+      }
+      const sp2 = t.spinners[1];
+      const abx = sp2.bx - sp2.ax;
+      const aby = sp2.by - sp2.ay;
+      const len2 = abx * abx + aby * aby;
+      const tt = Math.max(0, Math.min(1, ((A.x - sp2.ax) * abx + (A.y - sp2.ay) * aby) / len2));
+      const d2 = Math.hypot(A.x - (sp2.ax + abx * tt), A.y - (sp2.ay + aby * tt));
+      if (d2 < A.r + 12) {
+        ok = false;
+        detail = 'seed ' + seed + ' spinner2 clearance';
         break;
       }
       for (let j = i + 1; j < t.bumpers.length; j++) {
@@ -280,6 +293,11 @@ for (const side of ['left', 'right']) {
     }
     if (!ok) break;
     for (const p of t.posts) {
+      if (Math.hypot(p.x - t.saucer.x, p.y - t.saucer.y) < p.r + t.saucer.r + 18) {
+        ok = false;
+        detail = 'seed ' + seed + ' post sur saucer';
+        break;
+      }
       for (const b of t.bumpers) {
         if (Math.hypot(p.x - b.x, p.y - b.y) < p.r + b.r + 18) {
           ok = false;
@@ -395,6 +413,64 @@ function runGameFrame(table, balls, frameDt, pressed, now) {
     }
   }
   check('drain central: la bille tombe entre les patins au repos (plus de coin)', ok, detail);
+}
+
+{
+  const t = buildTable(7);
+  check('table: 2 spinners', t.spinners.length === 2);
+  check('table: banque drop de 3 cibles levees', t.dropBank.length === 3 && t.dropBank.every((s) => s.kind === 'drop' && s.up));
+  check('table: saucer present', !!t.saucer && t.saucer.kind === 'saucer' && t.saucer.r === 13);
+}
+
+{
+  const t = buildTable(7);
+  const seg = t.dropBank[0];
+  const cx = (seg.ax + seg.bx) / 2;
+  const cy = (seg.ay + seg.by) / 2;
+  const mk = () => {
+    const b = createBall(cx + 10, cy);
+    b.vx = -200;
+    b.vy = 0;
+    return b;
+  };
+  seg.up = true;
+  const ev1 = [];
+  stepBall(mk(), PHYS_DT, makeWorld(t, 1), ev1);
+  const hitUp = ev1.some((e) => e.type === 'drop');
+  seg.up = false;
+  const ev2 = [];
+  const b2 = mk();
+  stepBall(b2, PHYS_DT, makeWorld(t, 2), ev2);
+  const hitDown = ev2.some((e) => e.type === 'drop');
+  check('drop: cible levee collisionne, basse laisse passer', hitUp && !hitDown && b2.vx < 0, hitUp + '/' + hitDown);
+}
+
+{
+  const t = buildTable(7);
+  const sc = t.saucer;
+  const ball = createBall(sc.x, sc.y);
+  ball.vx = 0;
+  ball.vy = 0;
+  const ev = [];
+  stepBall(ball, PHYS_DT, makeWorld(t, 10), ev);
+  const first = ev.filter((e) => e.type === 'saucer').length;
+  ev.length = 0;
+  stepBall(ball, PHYS_DT, makeWorld(t, 10.1), ev);
+  const second = ev.filter((e) => e.type === 'saucer').length;
+  ev.length = 0;
+  stepBall(ball, PHYS_DT, makeWorld(t, 10.6), ev);
+  const third = ev.filter((e) => e.type === 'saucer').length;
+  check('saucer: capteur declare puis cooldown', first === 1 && second === 0 && third === 1, first + '/' + second + '/' + third);
+}
+
+{
+  const t = buildTable(7);
+  const sc = t.saucer;
+  const ball = createBall(sc.x, sc.y - 40);
+  ball.vx = 0;
+  ball.vy = 150;
+  const r = simulate(t, ball, 0.6, { now: 20 });
+  check('saucer: bille qui tombe dessus declare', (r.counts.saucer || 0) >= 1, JSON.stringify(r.counts));
 }
 
 if (failures > 0) {

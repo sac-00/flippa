@@ -15,6 +15,7 @@ const ui = {
   level: document.getElementById('hud-level'),
   save: document.getElementById('hud-save'),
   multi: document.getElementById('hud-multi'),
+  jackpot: document.getElementById('hud-jackpot'),
   bonusFill: document.getElementById('bonus-fill'),
   bonusLabel: document.getElementById('bonus-label'),
   title: document.getElementById('overlay-title'),
@@ -71,6 +72,8 @@ const G = {
   elapsed: 0,
   nextBonus: 20000,
   bonusCount: 0,
+  jackpot: 5000,
+  dropResetAt: 0,
   ballSaveUntil: 0,
   plungerCharge: 0,
   shake: 0,
@@ -168,12 +171,15 @@ function popup(text, x, y, color) {
   if (G.popups.length > 30) G.popups.shift();
 }
 
-function addScore(base, x, y, color) {
-  const pts = base * G.level;
+function addScoreRaw(pts, x, y, color) {
   G.score += pts;
   if (x !== undefined) popup('+' + pts, x, y, color || COLORS.white);
   while (G.score >= G.nextBonus) awardMultiball();
   return pts;
+}
+
+function addScore(base, x, y, color) {
+  return addScoreRaw(base * G.level, x, y, color);
 }
 
 function awardMultiball() {
@@ -207,14 +213,16 @@ function hitTarget(t, x, y) {
   const bank = table.targets[t.bank];
   if (!t.lit) {
     t.lit = true;
+    G.jackpot = Math.min(99999, G.jackpot + 1000);
     addScore(500, x, y - 18, t.color);
     audio.target();
     spawnParticles(x, y, 18, t.color, 240);
     G.flash = Math.max(G.flash, 0.22);
     vibrate(20);
     if (bank.every((b) => b.lit)) {
+      G.jackpot = Math.min(99999, G.jackpot + 2500);
       addScore(5000, W / 2, 300, COLORS.amber);
-      banner(t.bank === 'orb' ? 'JACKPOT ORB' : 'JACKPOT TER', COLORS.amber, '+5000 x NIVEAU ' + G.level);
+      banner(t.bank === 'orb' ? 'BANQUE ORB !' : 'BANQUE TER !', COLORS.amber, '+5000 x NIVEAU ' + G.level);
       audio.jackpot();
       fireworks();
       G.flash = Math.max(G.flash, 0.9);
@@ -228,10 +236,30 @@ function hitTarget(t, x, y) {
   }
 }
 
+function hitDropTarget(t, x, y) {
+  if (!t.up) return;
+  t.up = false;
+  G.jackpot = Math.min(99999, G.jackpot + 500);
+  addScore(750, x, y - 18, t.color);
+  audio.target();
+  spawnParticles(x, y, 16, t.color, 220);
+  G.flash = Math.max(G.flash, 0.2);
+  vibrate(20);
+  if (table.dropBank.every((b) => !b.up)) {
+    G.jackpot = Math.min(99999, G.jackpot + 2500);
+    addScore(3000, W / 2, 300, COLORS.amber);
+    banner('BANQUE DROP !', COLORS.amber, '+3000 x NIVEAU ' + G.level);
+    audio.jackpot();
+    fireworks();
+    G.dropResetAt = G.time + 3;
+  }
+}
+
 function handleEvents(events) {
   for (const ev of events) {
     switch (ev.type) {
       case 'bumper':
+        G.jackpot = Math.min(99999, G.jackpot + 250);
         addScore(100, ev.x, ev.y - 16, ev.obj.color);
         audio.bumper();
         spawnParticles(ev.x, ev.y, 14, ev.obj.color, 230);
@@ -249,11 +277,34 @@ function handleEvents(events) {
         hitTarget(ev.obj, ev.x, ev.y);
         break;
       case 'spinner':
-        table.spinner.angle += 1.4;
+        ev.obj.angle += 1.4;
         addScore(100, ev.x, ev.y - 14, COLORS.amber);
         audio.spinner();
         spawnParticles(ev.x, ev.y, 6, COLORS.amber, 150);
         break;
+      case 'drop':
+        hitDropTarget(ev.obj, ev.x, ev.y);
+        break;
+      case 'saucer': {
+        const b = ev.ball;
+        if (!b || b.held) break;
+        b.held = true;
+        b.heldUntil = G.time + 1.4;
+        b.vx = 0;
+        b.vy = 0;
+        b.x = ev.obj.x;
+        b.y = ev.obj.y;
+        ev.obj._coolUntil = G.time + 2.5;
+        const award = G.jackpot;
+        G.jackpot = 5000;
+        addScoreRaw(award, ev.obj.x, ev.obj.y - 34, COLORS.amber);
+        banner('JACKPOT !', COLORS.amber, '+' + award + ' PTS');
+        audio.jackpot();
+        fireworks();
+        G.flash = Math.max(G.flash, 0.6);
+        vibrate([60, 40, 80]);
+        break;
+      }
       case 'wall':
         if (ev.speed > 350) audio.wall(ev.speed);
         break;
@@ -304,6 +355,7 @@ function drainBall(b) {
 
 function checkDrain() {
   for (const b of [...ballsInPlay]) {
+    if (b.held) continue;
     if (b.y > table.drainY && b.x < 424) {
       drainBall(b);
     } else if (b.x < -30 || b.x > 530 || b.y < -150 || b.y > 1000) {
@@ -389,6 +441,8 @@ function startGame() {
   G.elapsed = 0;
   G.nextBonus = 20000;
   G.bonusCount = 0;
+  G.jackpot = 5000;
+  G.dropResetAt = 0;
   G.particles = [];
   G.popups = [];
   G.banner = null;
@@ -572,7 +626,7 @@ function update(dt) {
   for (const s of table.segments) if (s.flash > 0) s.flash = Math.max(0, s.flash - dt * 4);
   for (const c of table.circles) if (c.flash > 0) c.flash = Math.max(0, c.flash - dt * 4);
   for (const s of table.slings) if (s.flash > 0) s.flash = Math.max(0, s.flash - dt * 4);
-  table.spinner.angle *= Math.exp(-dt * 1.8);
+  for (const sp of table.spinners) sp.angle *= Math.exp(-dt * 1.8);
 
   for (let i = G.particles.length - 1; i >= 0; i--) {
     const p = G.particles[i];
@@ -593,6 +647,10 @@ function update(dt) {
       for (const t of G.bankResets[i].bank) t.lit = false;
       G.bankResets.splice(i, 1);
     }
+  }
+  if (G.dropResetAt && G.time >= G.dropResetAt) {
+    for (const t of table.dropBank) t.up = true;
+    G.dropResetAt = 0;
   }
 
   const playing = G.state === 'play' || G.state === 'ready';
@@ -630,15 +688,29 @@ function update(dt) {
     for (let i = 0; i < steps; i++) {
       updateFlipper(table.flippers[0], h, input.left);
       updateFlipper(table.flippers[1], h, input.right);
-      for (const b of ballsInPlay) stepBall(b, h, world, events);
+      for (const b of ballsInPlay) {
+        if (b.held) continue;
+        stepBall(b, h, world, events);
+      }
     }
     for (const b of ballsInPlay) {
+      if (b.held) {
+        if (G.time >= b.heldUntil) {
+          b.held = false;
+          b.vy = -(650 + Math.random() * 150);
+          b.vx = (Math.random() - 0.5) * 240;
+          spawnParticles(b.x, b.y, 14, COLORS.amber, 200);
+          audio.launch(0.6);
+        }
+        continue;
+      }
       b.rot += Math.hypot(b.vx, b.vy) * dt * 0.04;
       b.trail.push({ x: b.x, y: b.y });
       if (b.trail.length > 14) b.trail.shift();
     }
     handleEvents(events);
     for (const b of [...ballsInPlay]) {
+      if (b.held) continue;
       recatch(b);
       antiStuck(b, dt);
     }
@@ -757,6 +829,7 @@ function updateHud() {
   setText(ui.high, Math.max(G.high, G.score));
   setText(ui.balls, G.balls);
   setText(ui.level, G.level);
+  setText(ui.jackpot, G.jackpot);
   const saveOn = (G.state === 'play' || G.state === 'ready') && G.time < G.ballSaveUntil && !G.paused;
   ui.save.classList.toggle('hidden', !saveOn);
   const multi = ballsInPlay.length;
@@ -785,7 +858,7 @@ function frame(t) {
   if (!G.paused) update(dt);
   if (view3d) {
     const charge = Math.max(G.plungerCharge, plungerDragCharge);
-    view3d.sync(table, { time: G.time, charge, gameState: G.state, balls: ballsInPlay }, G.paused ? 0 : dt);
+    view3d.sync(table, { time: G.time, charge, gameState: G.state, balls: ballsInPlay, jackpot: G.jackpot }, G.paused ? 0 : dt);
     view3d.render(dt, G.paused ? 0 : G.shake);
     drawFx();
   }

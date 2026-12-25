@@ -67,6 +67,7 @@ const kindColor = {
   gate: '#ffd23e',
   sling: '#ff3b3b',
   spinner: '#ff8c1a',
+  drop: '#ff8c1a',
 };
 for (const s of table.segments) {
   if (s.kind === 'target') continue;
@@ -83,6 +84,9 @@ for (const c of table.circles) {
   if (c.kind === 'bumper') {
     disc(P(c.x), P(c.y), P(c.r), c.color, 0.9);
     disc(P(c.x), P(c.y), P(c.r + 4), '#ffffff', 0.25);
+  } else if (c.kind === 'saucer') {
+    disc(P(c.x), P(c.y), P(c.r + 3), '#ffd23e', 0.9);
+    disc(P(c.x), P(c.y), P(c.r), '#02040a', 1);
   } else {
     disc(P(c.x), P(c.y), P(c.r), '#8a8fa8', 1);
   }

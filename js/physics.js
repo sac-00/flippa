@@ -1,7 +1,7 @@
 export const PHYS_DT = 1 / 240;
 
 export function createBall(x, y) {
-  return { x, y, vx: 0, vy: 0, r: 9, rot: 0, stuckTime: 0, stuckCount: 0, trail: [] };
+  return { x, y, vx: 0, vy: 0, r: 9, rot: 0, stuckTime: 0, stuckCount: 0, held: false, heldUntil: 0, trail: [] };
 }
 
 function clamp(v, lo, hi) {
@@ -147,7 +147,8 @@ export function updateFlipper(f, dt, pressed) {
 
 function handleHit(ball, obj, hit, world, events) {
   const interactive =
-    obj.kind === 'bumper' || obj.kind === 'sling' || obj.kind === 'target' || obj.kind === 'spinner';
+    obj.kind === 'bumper' || obj.kind === 'sling' || obj.kind === 'target' ||
+    obj.kind === 'spinner' || obj.kind === 'drop';
   const cooled = world.now >= (obj._coolUntil || 0);
   if (obj.kick && hit.speed > 25 && cooled) {
     const k = obj.kick * (world.kickScale || 1);
@@ -166,16 +167,45 @@ function handleHit(ball, obj, hit, world, events) {
   }
 }
 
+function segmentDistSq(ball, seg) {
+  const abx = seg.bx - seg.ax;
+  const aby = seg.by - seg.ay;
+  const len2 = abx * abx + aby * aby;
+  const t = len2 > 0 ? clamp(((ball.x - seg.ax) * abx + (ball.y - seg.ay) * aby) / len2, 0, 1) : 0;
+  const dx = ball.x - (seg.ax + abx * t);
+  const dy = ball.y - (seg.ay + aby * t);
+  return dx * dx + dy * dy;
+}
+
 export function stepBall(ball, dt, world, events) {
   ball.vy += world.gravity * dt;
   ball.x += ball.vx * dt;
   ball.y += ball.vy * dt;
   for (const seg of world.segments) {
+    if (seg.kind === 'drop' && !seg.up) continue;
+    if (seg.kind === 'spinner') {
+      const reach = ball.r + (seg.r || 0) + 2;
+      if (world.now >= (seg._coolUntil || 0) && segmentDistSq(ball, seg) < reach * reach) {
+        seg._coolUntil = world.now + (seg.cooldown || 0.25);
+        seg.flash = 1;
+        ball.vx *= 0.94;
+        ball.vy *= 0.94;
+        events.push({ type: 'spinner', obj: seg, x: ball.x, y: ball.y });
+      }
+      continue;
+    }
     if (seg.when && !seg.when(ball)) continue;
     const hit = collideSegment(ball, seg);
     if (hit) handleHit(ball, seg, hit, world, events);
   }
   for (const c of world.circles) {
+    if (c.kind === 'saucer') {
+      if (world.now >= (c._coolUntil || 0) && Math.hypot(ball.x - c.x, ball.y - c.y) < c.r) {
+        c._coolUntil = world.now + 0.5;
+        events.push({ type: 'saucer', obj: c, ball, x: ball.x, y: ball.y });
+      }
+      continue;
+    }
     const hit = collideCircle(ball, c);
     if (hit) handleHit(ball, c, hit, world, events);
   }

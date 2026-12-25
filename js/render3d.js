@@ -279,7 +279,7 @@ function steelMat(color, metalness = 0.85, roughness = 0.32) {
 
 export function buildWorld(table) {
   const group = new THREE.Group();
-  const refs = { bumpers: [], targets: { orb: [], ter: [] }, flippers: [], slingMats: [], meterMats: [], chevrons: [], ballMeshes: [] };
+  const refs = { bumpers: [], targets: { orb: [], ter: [] }, flippers: [], slingMats: [], meterMats: [], chevrons: [], ballMeshes: [], spinners: [], dropTargets: [], saucer: null };
 
   const bodyMat = steelMat('#141f2e', 0.7, 0.5);
   const body = new THREE.Mesh(new THREE.BoxGeometry(W + 36, 22, H + 36), bodyMat);
@@ -459,32 +459,83 @@ export function buildWorld(table) {
     refs.flippers.push({ group: g2 });
   }
 
-  const sp = table.spinner;
-  const spCx = (sp.ax + sp.bx) / 2;
-  const spinnerGroup = new THREE.Group();
-  spinnerGroup.position.set(wx(spCx), 26, wz(sp.ay));
-  const axle = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, 74, 8), steelMat('#7fa8c9', 0.9, 0.25));
-  axle.rotation.z = Math.PI / 2;
-  spinnerGroup.add(axle);
-  const spinnerPivot = new THREE.Group();
-  const spinnerMat = new THREE.MeshStandardMaterial({
-    color: COLORS.amber, metalness: 0.7, roughness: 0.3,
-    emissive: COLORS.amber, emissiveIntensity: 0,
-  });
-  const flap = new THREE.Mesh(new THREE.BoxGeometry(64, 20, 3), spinnerMat);
-  flap.position.y = -10;
-  flap.castShadow = true;
-  spinnerPivot.add(flap);
-  spinnerGroup.add(spinnerPivot);
-  for (const px of [sp.ax, sp.bx]) {
-    const br = new THREE.Mesh(new THREE.BoxGeometry(7, 22, 7), steelMat('#4a6b85', 0.8, 0.35));
-    br.position.set(wx(px) - wx(spCx), -8, 0);
-    br.castShadow = true;
-    spinnerGroup.add(br);
+  for (const sp of table.spinners) {
+    const spCx = (sp.ax + sp.bx) / 2;
+    const span = Math.abs(sp.bx - sp.ax);
+    const spinnerGroup = new THREE.Group();
+    spinnerGroup.position.set(wx(spCx), 26, wz((sp.ay + sp.by) / 2));
+    const axle = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, span + 10, 8), steelMat('#7fa8c9', 0.9, 0.25));
+    axle.rotation.z = Math.PI / 2;
+    spinnerGroup.add(axle);
+    const spinnerPivot = new THREE.Group();
+    const spinnerMat = new THREE.MeshStandardMaterial({
+      color: COLORS.amber, metalness: 0.7, roughness: 0.3,
+      emissive: COLORS.amber, emissiveIntensity: 0,
+    });
+    const flap = new THREE.Mesh(new THREE.BoxGeometry(Math.max(20, span - 6), 20, 3), spinnerMat);
+    flap.position.y = -10;
+    flap.castShadow = true;
+    spinnerPivot.add(flap);
+    spinnerGroup.add(spinnerPivot);
+    for (const px of [sp.ax, sp.bx]) {
+      const br = new THREE.Mesh(new THREE.BoxGeometry(7, 22, 7), steelMat('#4a6b85', 0.8, 0.35));
+      br.position.set(wx(px) - wx(spCx), -8, 0);
+      br.castShadow = true;
+      spinnerGroup.add(br);
+    }
+    group.add(spinnerGroup);
+    refs.spinners.push({ pivot: spinnerPivot, mat: spinnerMat, seg: sp });
   }
-  group.add(spinnerGroup);
-  refs.spinnerPivot = spinnerPivot;
-  refs.spinnerMat = spinnerMat;
+
+  for (const t of table.dropBank) {
+    const g2 = new THREE.Group();
+    g2.position.set(wx(t.ax), 0, wz(t.ay + 18));
+    const dark = new THREE.Color('#16283c');
+    const col = new THREE.Color(t.color);
+    const faceMats = [];
+    const sideMat = () => {
+      const m = new THREE.MeshStandardMaterial({ color: dark.clone(), metalness: 0.5, roughness: 0.4, emissive: '#000000', emissiveIntensity: 0 });
+      faceMats.push(m);
+      return m;
+    };
+    const letterMat = new THREE.MeshStandardMaterial({
+      map: letterTexture(t.letter), transparent: true,
+      metalness: 0.2, roughness: 0.5,
+      emissive: '#ffffff', emissiveIntensity: 0.12,
+    });
+    const mats = [sideMat(), sideMat(), sideMat(), sideMat(), sideMat(), sideMat()];
+    if (t.side === 'left') mats[0] = letterMat;
+    else mats[1] = letterMat;
+    const box = new THREE.Mesh(new THREE.BoxGeometry(12, 30, 36), mats);
+    box.position.y = 15;
+    box.castShadow = true;
+    box.receiveShadow = true;
+    g2.add(box);
+    group.add(g2);
+    refs.dropTargets.push({ group: g2, faceMats, color: col, dark, seg: t });
+  }
+
+  const sc = table.saucer;
+  const saucerGroup = new THREE.Group();
+  saucerGroup.position.set(wx(sc.x), 0, wz(sc.y));
+  const saucerHole = new THREE.Mesh(
+    new THREE.CircleGeometry(sc.r, 24),
+    new THREE.MeshBasicMaterial({ color: '#02040a' })
+  );
+  saucerHole.rotation.x = -Math.PI / 2;
+  saucerHole.position.y = 0.6;
+  saucerGroup.add(saucerHole);
+  const saucerRingMat = new THREE.MeshStandardMaterial({
+    color: COLORS.amber, metalness: 0.6, roughness: 0.3,
+    emissive: COLORS.amber, emissiveIntensity: 0.6,
+  });
+  const saucerRing = new THREE.Mesh(new THREE.TorusGeometry(sc.r + 3, 2.5, 10, 28), saucerRingMat);
+  saucerRing.rotation.x = Math.PI / 2;
+  saucerRing.position.y = 2;
+  saucerRing.castShadow = true;
+  saucerGroup.add(saucerRing);
+  group.add(saucerGroup);
+  refs.saucer = { group: saucerGroup, ringMat: saucerRingMat };
 
   const p = table.plunger;
   const rodMat = steelMat('#9fb4c8', 0.95, 0.18);
@@ -790,8 +841,25 @@ export function createView3d(glCanvas) {
     for (let i = 0; i < table.slings.length; i++) {
       r.slingMats[i].emissiveIntensity = table.slings[i].flash * 1.4;
     }
-    r.spinnerPivot.rotation.x = table.spinner.angle;
-    r.spinnerMat.emissiveIntensity = table.spinner.flash * 1.2;
+    for (let i = 0; i < table.spinners.length; i++) {
+      const sp = table.spinners[i];
+      r.spinners[i].pivot.rotation.x = sp.angle;
+      r.spinners[i].mat.emissiveIntensity = sp.flash * 1.2;
+    }
+    for (const dref of r.dropTargets) {
+      const seg = dref.seg;
+      const targetY = seg.up ? 0 : -34;
+      dref.group.position.y += (targetY - dref.group.position.y) * Math.min(1, dt * 14);
+      for (const m of dref.faceMats) {
+        m.emissive.copy(seg.up ? dref.color : dref.dark);
+        m.emissiveIntensity = seg.up ? 0.35 + seg.flash * 0.9 : 0;
+      }
+      dref.group.scale.setScalar(1 + seg.flash * 0.1);
+    }
+    if (r.saucer) {
+      const jp = state.jackpot || 0;
+      r.saucer.ringMat.emissiveIntensity = 0.5 + Math.min(1.8, jp / 30000) + Math.sin(state.time * 4) * 0.2;
+    }
     const charge = state.charge;
     r.rod.position.z = r.rodZ + charge * 30;
     for (let i = 0; i < r.meterMats.length; i++) {
@@ -809,8 +877,8 @@ export function createView3d(glCanvas) {
     for (let i = 0; i < r.ballMeshes.length; i++) {
       const m = r.ballMeshes[i];
       const b = state.balls[i];
-      m.visible = !!b;
-      if (!b) continue;
+      m.visible = !!b && !b.held;
+      if (!b || b.held) continue;
       m.position.set(wx(b.x), b.r, wz(b.y));
       if (!b._q) b._q = new THREE.Quaternion();
       const sp = Math.hypot(b.vx, b.vy);

@@ -114,6 +114,10 @@ html, body {
   color: var(--orange);
 }
 
+#hud-jackpot {
+  color: var(--amber);
+}
+
 #hud-save {
   position: absolute;
   top: calc(env(safe-area-inset-top, 0px) + 58px);
@@ -405,6 +409,19 @@ html, body {
 @keyframes logoPulse {
   from { transform: scale(1); }
   to { transform: scale(1.03); }
+}
+
+@media (max-width: 480px) {
+  .hud-block {
+    padding: 4px 6px;
+    gap: 3px;
+  }
+  .hud-label {
+    font-size: 6px;
+  }
+  .hud-value {
+    font-size: 11px;
+  }
 }
 
 @media (max-height: 540px) {

@@ -62,6 +62,9 @@ for (const seed of [1, 7, 42, 123, 999]) {
   check('seed ' + seed + ': pool de billes', world.refs.ballMeshes.length === 6);
   check('seed ' + seed + ': refs cibles', world.refs.targets.orb.length === 3 && world.refs.targets.ter.length === 3);
   check('seed ' + seed + ': jauge tirette', world.refs.meterMats.length === 10);
+  check('seed ' + seed + ': refs spinners', world.refs.spinners.length === 2);
+  check('seed ' + seed + ': refs drop targets', world.refs.dropTargets.length === 3);
+  check('seed ' + seed + ': refs saucer', !!world.refs.saucer && !!world.refs.saucer.ringMat);
 }
 
 {

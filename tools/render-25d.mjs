@@ -176,9 +176,17 @@ function drawFlipper(f) {
 }
 
 function drawSpinner() {
-  const sp = table.spinner;
-  const cx = (sp.ax + sp.bx) / 2;
-  R.polyline([proj(cx - 32, sp.ay, 18), proj(cx + 32, sp.ay, 18)], '#ffb347', 6);
+  for (const sp of table.spinners) {
+    const cx = (sp.ax + sp.bx) / 2;
+    const half = Math.abs(sp.bx - sp.ax) / 2;
+    R.polyline([proj(cx - half, sp.ay, 18), proj(cx + half, sp.ay, 18)], '#ffb347', 6);
+  }
+  for (const t of table.dropBank) {
+    if (!t.up) continue;
+    R.fillPoly(projPoly([[t.ax - 6, t.ay], [t.ax + 6, t.ay], [t.ax + 6, t.by], [t.ax - 6, t.by]], 14), '#ff8c1a');
+  }
+  const sc2 = table.saucer;
+  R.ellipse(...proj(sc2.x, sc2.y, 1), 13 * S, 6 * S, '#ffd23e', 0.9);
 }
 
 function drawPlunger() {
