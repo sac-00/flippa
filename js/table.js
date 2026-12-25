@@ -2,16 +2,20 @@ export const W = 500;
 export const H = 900;
 
 export const COLORS = {
-  cyan: '#00f0ff',
-  magenta: '#ff2bd6',
-  yellow: '#ffe66d',
-  purple: '#9d4edd',
-  orange: '#ff9f1c',
-  red: '#ff3860',
-  green: '#3dff9a',
-  blue: '#4d7cff',
+  ice: '#cfe8ff',
+  amber: '#ffb347',
+  orange: '#ff8c1a',
+  red: '#ff3b3b',
+  teal: '#35d0ba',
+  green: '#7ddf64',
+  steel: '#4a6b85',
+  steelDark: '#1b2a3a',
+  steelLight: '#7fa8c9',
+  blue: '#5a8fd6',
   white: '#ffffff',
-  ink: '#0a0618',
+  ink: '#05080f',
+  space: '#05080f',
+  panel: '#0a1420',
 };
 
 function polyline(points, props) {
@@ -69,9 +73,12 @@ export function buildTable() {
   add({ ax: 298, ay: 636, bx: 280, by: 706, kind: 'guide', e: 0.3 });
 
   const bumperDefs = [
-    { x: 224, y: 262, r: 25, color: COLORS.cyan, symbol: '★' },
-    { x: 158, y: 344, r: 25, color: COLORS.magenta, symbol: '電' },
-    { x: 290, y: 344, r: 25, color: COLORS.yellow, symbol: '脳' },
+    { x: 224, y: 262, r: 25, color: COLORS.amber },
+    { x: 158, y: 344, r: 25, color: COLORS.teal },
+    { x: 290, y: 344, r: 25, color: COLORS.orange },
+    { x: 112, y: 236, r: 21, color: COLORS.ice },
+    { x: 336, y: 236, r: 21, color: COLORS.red },
+    { x: 224, y: 446, r: 23, color: COLORS.teal },
   ];
   const bumpers = bumperDefs.map((b, i) => {
     const c = { ...b, kind: 'bumper', kick: 400, cooldown: 0.09, e: 0.5, flash: 0, phase: i * 2.1 };
@@ -80,7 +87,6 @@ export function buildTable() {
   });
 
   const postDefs = [
-    { x: 224, y: 424, r: 8 },
     { x: 104, y: 332, r: 7 },
     { x: 344, y: 332, r: 7 },
   ];
@@ -91,14 +97,14 @@ export function buildTable() {
   });
 
   const targetDefs = [
-    { bank: 'neo', letter: 'N', x: 62, y: 416, color: COLORS.cyan },
-    { bank: 'neo', letter: 'E', x: 62, y: 462, color: COLORS.magenta },
-    { bank: 'neo', letter: 'O', x: 62, y: 508, color: COLORS.yellow },
-    { bank: 'neon', letter: 'ネ', x: 386, y: 416, color: COLORS.magenta },
-    { bank: 'neon', letter: 'オ', x: 386, y: 462, color: COLORS.cyan },
-    { bank: 'neon', letter: 'ン', x: 386, y: 508, color: COLORS.green },
+    { bank: 'orb', letter: 'O', x: 62, y: 416, color: COLORS.teal },
+    { bank: 'orb', letter: 'R', x: 62, y: 462, color: COLORS.amber },
+    { bank: 'orb', letter: 'B', x: 62, y: 508, color: COLORS.ice },
+    { bank: 'ter', letter: 'T', x: 386, y: 416, color: COLORS.orange },
+    { bank: 'ter', letter: 'E', x: 386, y: 462, color: COLORS.teal },
+    { bank: 'ter', letter: 'R', x: 386, y: 508, color: COLORS.amber },
   ];
-  const targets = { neo: [], neon: [] };
+  const targets = { orb: [], ter: [] };
   for (const t of targetDefs) {
     const seg = add({
       ax: t.x, ay: t.y, bx: t.x, by: t.y + 36, kind: 'target', r: 7, e: 0.4,

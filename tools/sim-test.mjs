@@ -59,6 +59,7 @@ function simulate(table, ball, seconds, opts = {}) {
 
 {
   const table = buildTable();
+  check('plateau: 6 bumpers', table.bumpers.length === 6, 'count=' + table.bumpers.length);
   const ball = createBall(224, 200);
   const r = simulate(table, ball, 90, { stopOnDrain: true });
   check('drop: pas de NaN', !r.nan);

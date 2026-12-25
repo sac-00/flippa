@@ -1,3 +1,17 @@
+:root {
+  --space: #05080f;
+  --panel: #0a1420;
+  --panel-light: #101d2c;
+  --steel: #4a6b85;
+  --steel-light: #7fa8c9;
+  --ice: #cfe8ff;
+  --amber: #ffb347;
+  --orange: #ff8c1a;
+  --teal: #35d0ba;
+  --red: #ff3b3b;
+  --green: #7ddf64;
+}
+
 * {
   margin: 0;
   padding: 0;
@@ -9,12 +23,13 @@ html, body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #05010f;
+  background: var(--space);
+  color: var(--ice);
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
   overscroll-behavior: none;
-  font-family: 'Press Start 2P', 'Hiragino Kaku Gothic ProN', monospace;
+  font-family: 'Press Start 2P', monospace;
 }
 
 #app {
@@ -28,6 +43,8 @@ html, body {
   width: 100%;
   height: 100%;
   display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
 }
 
 #hud {
@@ -46,38 +63,43 @@ html, body {
   flex-direction: column;
   align-items: center;
   gap: 5px;
+  background: rgba(10, 20, 32, 0.72);
+  border: 1px solid var(--steel);
+  padding: 6px 10px;
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
 }
 
 .hud-label {
-  font-size: 8px;
-  color: #9d4edd;
-  text-shadow: 0 0 6px #9d4edd;
+  font-size: 7px;
+  color: var(--steel-light);
+  text-shadow: 1px 1px 0 #000;
 }
 
 .hud-value {
-  font-size: 14px;
-  color: #00f0ff;
-  text-shadow: 0 0 8px #00f0ff;
+  font-size: 13px;
+  color: var(--ice);
+  text-shadow: 2px 2px 0 #000;
 }
 
 #hud-balls {
-  color: #ffe66d;
-  text-shadow: 0 0 8px #ffe66d;
+  color: var(--amber);
 }
 
 #hud-level {
-  color: #ff9f1c;
-  text-shadow: 0 0 8px #ff9f1c;
+  color: var(--orange);
 }
 
 #hud-save {
   position: absolute;
-  top: calc(env(safe-area-inset-top, 0px) + 46px);
+  top: calc(env(safe-area-inset-top, 0px) + 58px);
   left: 50%;
   transform: translateX(-50%);
   font-size: 9px;
-  color: #3dff9a;
-  text-shadow: 0 0 8px #3dff9a;
+  color: var(--green);
+  background: rgba(10, 20, 32, 0.8);
+  border: 1px solid var(--green);
+  padding: 4px 8px;
+  text-shadow: 1px 1px 0 #000;
   animation: blink 0.4s infinite alternate;
   pointer-events: none;
   z-index: 10;
@@ -86,50 +108,50 @@ html, body {
 
 #bonus-bar {
   position: absolute;
-  top: calc(env(safe-area-inset-top, 0px) + 50px);
+  top: calc(env(safe-area-inset-top, 0px) + 62px);
   left: 50%;
   transform: translateX(-50%);
   width: min(280px, 56%);
-  height: 9px;
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 43, 214, 0.5);
-  border-radius: 5px;
+  height: 12px;
+  background: var(--panel);
+  border: 2px solid var(--steel);
   z-index: 10;
   pointer-events: none;
+  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
 }
 
 #bonus-fill {
   height: 100%;
   width: 0%;
-  background: linear-gradient(90deg, #9d4edd, #ff2bd6, #ffe66d);
-  border-radius: 4px;
-  box-shadow: 0 0 10px #ff2bd6;
+  background: repeating-linear-gradient(45deg, var(--amber) 0 8px, var(--orange) 8px 16px);
 }
 
 #bonus-label {
   position: absolute;
-  top: 11px;
+  top: 15px;
   left: 50%;
   transform: translateX(-50%);
   font-size: 7px;
-  color: #ff2bd6;
-  text-shadow: 0 0 6px #ff2bd6;
+  color: var(--amber);
+  text-shadow: 1px 1px 0 #000;
   white-space: nowrap;
 }
 
 .icon-btn {
   position: absolute;
   top: calc(env(safe-area-inset-top, 0px) + 8px);
-  width: 34px;
-  height: 34px;
-  background: rgba(10, 6, 24, 0.65);
-  border: 1px solid #9d4edd;
-  color: #00f0ff;
+  width: 36px;
+  height: 36px;
+  background: var(--panel);
+  border: 2px solid var(--steel);
+  border-radius: 0;
+  color: var(--ice);
   font-size: 13px;
   font-family: inherit;
-  border-radius: 8px;
   z-index: 50;
   touch-action: none;
+  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+  text-shadow: 1px 1px 0 #000;
 }
 
 #btn-mute {
@@ -137,12 +159,12 @@ html, body {
 }
 
 #btn-pause {
-  right: calc(env(safe-area-inset-right, 0px) + 50px);
+  right: calc(env(safe-area-inset-right, 0px) + 52px);
 }
 
 #btn-mute.off {
-  color: #ff3860;
-  border-color: #ff3860;
+  color: var(--red);
+  border-color: var(--red);
 }
 
 #controls {
@@ -160,30 +182,45 @@ html, body {
 
 .flip-btn {
   pointer-events: auto;
+  position: relative;
   width: 96px;
   height: 96px;
-  border-radius: 50%;
-  border: 2px solid #00f0ff;
-  background: radial-gradient(circle at 50% 35%, rgba(0, 240, 255, 0.22), rgba(10, 6, 24, 0.72));
-  color: #00f0ff;
-  font-size: 32px;
-  font-family: inherit;
-  text-shadow: 0 0 12px #00f0ff;
-  box-shadow: 0 0 18px rgba(0, 240, 255, 0.35), inset 0 0 18px rgba(0, 240, 255, 0.12);
+  border: none;
+  padding: 0;
+  background: var(--amber);
+  clip-path: polygon(50% 0, 95% 25%, 95% 75%, 50% 100%, 5% 75%, 5% 25%);
   touch-action: none;
+  font-family: inherit;
+}
+
+.flip-btn span {
+  position: absolute;
+  inset: 5px;
+  background: var(--panel);
+  clip-path: polygon(50% 0, 95% 25%, 95% 75%, 50% 100%, 5% 75%, 5% 25%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--amber);
+  font-size: 30px;
+  text-shadow: 2px 2px 0 #000;
 }
 
 #btn-right {
-  border-color: #ff2bd6;
-  color: #ff2bd6;
-  text-shadow: 0 0 12px #ff2bd6;
-  box-shadow: 0 0 18px rgba(255, 43, 214, 0.35), inset 0 0 18px rgba(255, 43, 214, 0.12);
-  background: radial-gradient(circle at 50% 35%, rgba(255, 43, 214, 0.22), rgba(10, 6, 24, 0.72));
+  background: var(--teal);
+}
+
+#btn-right span {
+  color: var(--teal);
 }
 
 .flip-btn.active {
   transform: scale(0.9);
-  filter: brightness(1.7);
+}
+
+.flip-btn.active span {
+  background: var(--panel-light);
+  filter: brightness(1.6);
 }
 
 #plunger {
@@ -201,28 +238,27 @@ html, body {
 }
 
 #plunger-track {
-  width: 22px;
+  width: 24px;
   flex: 1;
-  border: 2px solid #ffe66d;
-  border-radius: 11px;
-  background: rgba(10, 6, 24, 0.65);
+  border: 2px solid var(--steel);
+  background: var(--panel);
   overflow: hidden;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  box-shadow: 0 0 12px rgba(255, 230, 109, 0.3);
+  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
 }
 
 #plunger-fill {
   width: 100%;
   height: 0%;
-  background: linear-gradient(0deg, #3dff9a, #ffe66d, #ff3860);
+  background: repeating-linear-gradient(0deg, var(--amber) 0 10px, transparent 10px 14px);
 }
 
 #plunger-label {
   font-size: 8px;
-  color: #ffe66d;
-  text-shadow: 0 0 8px #ffe66d;
+  color: var(--amber);
+  text-shadow: 1px 1px 0 #000;
 }
 
 .overlay {
@@ -233,7 +269,7 @@ html, body {
   align-items: center;
   justify-content: center;
   gap: 18px;
-  background: rgba(5, 1, 15, 0.85);
+  background: rgba(5, 8, 15, 0.9);
   z-index: 40;
   text-align: center;
   padding: 24px;
@@ -246,27 +282,27 @@ html, body {
 
 .logo {
   font-size: clamp(40px, 11vw, 76px);
-  color: #fff;
-  text-shadow: 0 0 14px #00f0ff, 4px 0 0 #ff2bd6, -4px 0 0 #00f0ff;
+  color: var(--ice);
+  text-shadow: 5px 5px 0 var(--orange);
   animation: logoPulse 1.1s infinite alternate;
 }
 
 .logo-sub {
   font-size: clamp(10px, 3vw, 15px);
-  color: #ff2bd6;
-  text-shadow: 0 0 10px #ff2bd6;
+  color: var(--amber);
+  text-shadow: 2px 2px 0 #000;
 }
 
 .hi {
   font-size: 11px;
-  color: #ffe66d;
-  text-shadow: 0 0 8px #ffe66d;
+  color: var(--ice);
+  text-shadow: 2px 2px 0 #000;
 }
 
 .play-hint {
   font-size: clamp(11px, 3.4vw, 16px);
-  color: #3dff9a;
-  text-shadow: 0 0 10px #3dff9a;
+  color: var(--green);
+  text-shadow: 2px 2px 0 #000;
   animation: blink 0.6s infinite alternate;
 }
 
@@ -275,31 +311,36 @@ html, body {
   flex-direction: column;
   gap: 10px;
   font-size: clamp(8px, 2.4vw, 11px);
-  color: #b8a7e0;
+  color: var(--steel-light);
   line-height: 1.7;
   max-width: 480px;
+  background: rgba(10, 20, 32, 0.75);
+  border: 2px solid var(--steel);
+  padding: 16px 20px;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  text-shadow: 1px 1px 0 #000;
 }
 
 .help b {
-  color: #00f0ff;
+  color: var(--amber);
 }
 
 .go-title {
   font-size: clamp(26px, 8vw, 48px);
-  color: #ff3860;
-  text-shadow: 0 0 14px #ff3860, 3px 0 0 #ff2bd6;
+  color: var(--red);
+  text-shadow: 4px 4px 0 #7a1f1f;
 }
 
 .go-score {
   font-size: clamp(12px, 3.6vw, 18px);
-  color: #00f0ff;
-  text-shadow: 0 0 8px #00f0ff;
+  color: var(--ice);
+  text-shadow: 2px 2px 0 #000;
 }
 
 #new-high {
   font-size: clamp(11px, 3vw, 15px);
-  color: #ffe66d;
-  text-shadow: 0 0 10px #ffe66d;
+  color: var(--amber);
+  text-shadow: 2px 2px 0 #000;
   animation: blink 0.4s infinite alternate;
 }
 
@@ -310,14 +351,16 @@ html, body {
 
 @keyframes logoPulse {
   from { transform: scale(1); }
-  to { transform: scale(1.04); }
+  to { transform: scale(1.03); }
 }
 
 @media (max-height: 540px) {
   .flip-btn {
     width: 74px;
     height: 74px;
-    font-size: 24px;
+  }
+  .flip-btn span {
+    font-size: 22px;
   }
   #plunger {
     height: 130px;
@@ -325,6 +368,7 @@ html, body {
   }
   .help {
     gap: 6px;
+    padding: 10px 14px;
   }
   .overlay {
     gap: 10px;

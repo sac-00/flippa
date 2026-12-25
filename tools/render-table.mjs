@@ -54,27 +54,27 @@ function rect(x0, y0, x1, y1, color, a = 1) {
 const S = SCALE;
 const P = (v) => v * S;
 
-rect(0, 0, w, h, '#0a0618');
-rect(P(120), P(780), P(380), P(900), '#ff3860', 0.12);
-line(0, P(872), P(424), P(872), '#ff3860', 2, 0.8);
+rect(0, 0, w, h, '#05080f');
+rect(P(120), P(780), P(380), P(900), '#ff3b3b', 0.12);
+line(0, P(872), P(424), P(872), '#ff3b3b', 2, 0.8);
 
 const table = buildTable();
 const kindColor = {
-  arch: '#ff2bd6',
-  wall: '#00f0ff',
-  guide: '#9d4edd',
-  gate: '#ffe66d',
-  sling: '#ff3860',
-  spinner: '#ff9f1c',
+  arch: '#ffb347',
+  wall: '#4a6b85',
+  guide: '#35d0ba',
+  gate: '#ffd23e',
+  sling: '#ff3b3b',
+  spinner: '#ff8c1a',
 };
 for (const s of table.segments) {
   if (s.kind === 'target') continue;
   const c = kindColor[s.kind] || '#ffffff';
   line(P(s.ax), P(s.ay), P(s.bx), P(s.by), c, s.kind === 'sling' ? 5 : 3, 0.95);
 }
-for (const bank of ['neo', 'neon']) {
+for (const bank of ['orb', 'ter']) {
   for (const t of table.targets[bank]) {
-    const c = bank === 'neo' ? '#3dff9a' : '#4d7cff';
+    const c = bank === 'orb' ? '#35d0ba' : '#ffb347';
     rect(P(t.ax - 11), P(t.ay - 4), P(t.ax + 11), P(t.ay + 40), c, 0.85);
   }
 }
@@ -91,12 +91,12 @@ for (const f of table.flippers) {
   const ry = f.py + Math.sin(f.rest) * f.len;
   const ax = f.px + Math.cos(f.active) * f.len;
   const ay = f.py + Math.sin(f.active) * f.len;
-  line(P(f.px), P(f.py), P(rx), P(ry), '#00f0ff', P(f.r * 2), 0.9);
-  line(P(f.px), P(f.py), P(ax), P(ay), '#ff2bd6', 2, 0.9);
-  disc(P(f.px), P(f.py), P(5), '#ffe66d', 1);
+  line(P(f.px), P(f.py), P(rx), P(ry), '#cfe8ff', P(f.r * 2), 0.9);
+  line(P(f.px), P(f.py), P(ax), P(ay), '#ffb347', 2, 0.9);
+  disc(P(f.px), P(f.py), P(5), '#ffb347', 1);
 }
 disc(P(table.spawn.x), P(table.spawn.y), P(9), '#ffffff', 1);
-line(P(424), P(200), P(424), P(860), '#3dff9a', 1, 0.5);
+line(P(424), P(200), P(424), P(860), '#35d0ba', 1, 0.5);
 
 const crcTable = new Int32Array(256);
 for (let n = 0; n < 256; n++) {
@@ -136,5 +136,6 @@ const png = Buffer.concat([
 ]);
 fs.writeFileSync(new URL('./table-preview.png', import.meta.url), png);
 console.log('PNG ecrit: tools/table-preview.png (' + w + 'x' + h + ')');
-console.log('Legende: magenta=arch cyan=murs violet=guides jaune=gate rouge=slings/drain');
-console.log('vert=cibles NEO bleu=cibles NEON flippers: cyan=repos magenta=actif blanc=bille spawn');
+console.log('Legende: ambre=arch acier=murs teal=guides jaune=gate rouge=slings/drain');
+console.log('teal=cibles ORB ambre=cibles TER flippers: glace=repos ambre=actif blanc=bille spawn');
+console.log('bumpers: ' + table.bumpers.length);

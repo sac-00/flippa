@@ -1,7 +1,7 @@
-# FLIPPA // Neo-Tokyo 電脳翻
+# FLIPPA // Deep Space
 
-Jeu de flipper néon jouable dans le navigateur, sur PC et mobile (iPhone / iPad).
-Style : néons, pixel art, synthwave, neo-Tokyo, chiptune.
+Jeu de flipper jouable dans le navigateur, sur PC et mobile (iPhone / iPad).
+Style : **low-poly spatial** inspiré StarCraft / N64 / PS1 — facettes plates, palette acier/ambre/teal, rendu basse résolution pixelisé, planète à anneaux et station orbitale en fond. Zéro néon, zéro synthwave.
 
 ## Jouer
 
@@ -14,8 +14,8 @@ Ou en local : servir le dossier racine en statique (par exemple `python3 -m http
 - 1 plateau, 5 billes. Faire le meilleur score possible.
 - Le jeu devient plus difficile au fil du score et du temps (gravité, bumpers, vitesse) : 10 niveaux.
 - Tous les 20 000 points (puis à chaque palier croissant) : **billes restantes x2**.
-- Banques de cibles **N-E-O** (gauche) et **ネ-オ-ン** (droite) : les compléter déclenche un **JACKPOT** (5000 x niveau) et des animations.
-- Bumpers, slingshots, spinner : points et effets à chaque impact.
+- Banques de cibles **O-R-B** (gauche) et **T-E-R** (droite) : les compléter déclenche un **JACKPOT** (5000 x niveau) et des animations.
+- **6 bumpers** (réacteurs orbitaux low-poly), slingshots, spinner : points et effets à chaque impact.
 - Bille sauvegardée pendant 8 secondes après chaque lancement.
 - Record sauvegardé localement (localStorage).
 
@@ -43,5 +43,5 @@ Structure :
 - `js/table.js` — géométrie du plateau (murs, bumpers, cibles, flippers, tirette)
 - `js/physics.js` — physique 2D custom (bille, segments, capsules de flippers, impulsions)
 - `js/audio.js` — musique chiptune et SFX (WebAudio, synthesisée, aucun asset)
-- `js/game.js` — boucle de jeu, rendu canvas néon, entrées tactiles/clavier, scoring
+- `js/game.js` — boucle de jeu, rendu canvas low-poly (facettes plates, dithering, basse résolution), entrées tactiles/clavier, scoring
 - `tools/` — tests et preview de géométrie (Node, sans dépendances)
