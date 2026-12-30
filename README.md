@@ -1,5 +1,7 @@
 # FLIPPA // Deep Space
 
+> **[▶ JOUER MAINTENANT](https://sac-00.github.io/flippa/)** — directement dans le navigateur, sur PC et mobile (iPhone / iPad).
+
 Jeu de flipper jouable dans le navigateur, sur PC et mobile (iPhone / iPad).
 Rendu : **vraie 3D temps réel avec Three.js (WebGL)** — meshes PBR (`MeshStandardMaterial`), shadow maps PCF soft, tone mapping ACES, environment map procédurale pour les reflets chrome de la bille, caméra perspective façon flipper vidéo (Zen Pinball / Pinball FX). Palette acier/ambre/teal, zéro néon, zéro effet "jeu flash".
 
@@ -15,7 +17,7 @@ La répartition des éléments (bumpers, posts, spinners, hauteur des cibles, c�
 
 ## Jouer
 
-Le jeu est déployé sur GitHub Pages : **https://sac-00.github.io/flippa/**
+Le jeu est déployé sur GitHub Pages : **[https://sac-00.github.io/flippa/](https://sac-00.github.io/flippa/)**
 
 Ou en local : servir le dossier racine en statique (par exemple `python3 -m http.server`) puis ouvrir `index.html`. Aucune dépendance, aucun build.
 
